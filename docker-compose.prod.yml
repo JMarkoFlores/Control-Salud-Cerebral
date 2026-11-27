@@ -13,5 +13,5 @@ services:
     restart: unless-stopped
   bi-frontend:
     restart: unless-stopped
-  cloudbeaver:
-    restart: unless-stopped
+  # cloudbeaver queda fuera del stack por defecto (profiles: ["admin"]).
+  # Se arranca aparte: docker compose -f docker-compose.prod.yml --profile admin up -d

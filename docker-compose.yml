@@ -130,6 +130,7 @@ services:
 
   # Administración web de las dos bases (CloudBeaver). Solo accesible con dominio propio.
   cloudbeaver:
+    profiles: ["admin"]
     build:
       context: .
       dockerfile: docker/cloudbeaver/Dockerfile
