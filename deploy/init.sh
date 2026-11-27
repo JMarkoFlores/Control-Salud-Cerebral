@@ -42,6 +42,9 @@ else
   echo "[db-init] OLTP existente: se omite creacion y seed"
 fi
 
+# Migraciones idempotentes: alinean bases creadas con versiones anteriores
+# (p. ej. ubicacion.ciudad) antes de que el ETL las lea.
+run /scripts/bd-dim-sql/00_Migraciones.sql
 run /scripts/bd-dim-sql/01_Crear_DataMart.sql
 run /scripts/bd-dim-sql/02_ETL.sql
 run /scripts/bd-dim-sql/03_Vistas_Indicadores.sql
