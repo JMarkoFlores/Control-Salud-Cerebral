@@ -17,12 +17,20 @@ BEGIN
     -- Se agrega como NULL y se rellena con el departamento, que es el valor
     -- que el piloto venía mostrando como ciudad. Luego pasa a NOT NULL para
     -- igualar la definición del script base.
+    -- OJO: el UPDATE y el ALTER COLUMN van en otro lote (GO): el lote se compila
+    -- entero y fallaría con "Invalid column name 'ciudad'" si la referencia
+    -- compartiera lote con el ADD.
     ALTER TABLE dbo.ubicacion ADD ciudad VARCHAR(80) NULL;
-    UPDATE dbo.ubicacion SET ciudad = departamento WHERE ciudad IS NULL;
-    ALTER TABLE dbo.ubicacion ALTER COLUMN ciudad VARCHAR(80) NOT NULL;
 END
 ELSE
     PRINT '[migracion] ubicacion.ciudad ya existe';
+GO
+
+IF COL_LENGTH('dbo.ubicacion', 'ciudad') IS NOT NULL
+BEGIN
+    UPDATE dbo.ubicacion SET ciudad = departamento WHERE ciudad IS NULL;
+    ALTER TABLE dbo.ubicacion ALTER COLUMN ciudad VARCHAR(80) NOT NULL;
+END
 GO
 
 -- M1b. La restricción única cambió de (pais, depto, prov, distrito) a incluir
@@ -47,14 +55,18 @@ GO
 -- ---------------------------------------------------------------------------
 -- M2. DIM_UBICACION.ciudad (Data Mart creado antes del cambio de ETL).
 --     Respaldo por si el Data Mart sobrevive a un RESET_MART=false.
+--     Sin USE: 00_Migraciones corre ANTES de 01_Crear_DataMart.sql, así que el
+--     Data Mart puede no existir todavía; se califican los nombres con 3 partes.
 -- ---------------------------------------------------------------------------
-USE [prevencion_cognitiva_mart];
-GO
-
-IF OBJECT_ID(N'[dbo].[DIM_UBICACION]', N'U') IS NOT NULL
-   AND COL_LENGTH('dbo.DIM_UBICACION', 'ciudad') IS NULL
+IF OBJECT_ID(N'[prevencion_cognitiva_mart].[dbo].[DIM_UBICACION]', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM [prevencion_cognitiva_mart].sys.columns
+       WHERE object_id = OBJECT_ID(N'[prevencion_cognitiva_mart].[dbo].[DIM_UBICACION]')
+         AND name = N'ciudad'
+   )
 BEGIN
     PRINT '[migracion] DIM_UBICACION: agregando columna ciudad';
-    ALTER TABLE dbo.DIM_UBICACION ADD ciudad NVARCHAR(80) NULL;
+    ALTER TABLE [prevencion_cognitiva_mart].[dbo].[DIM_UBICACION] ADD ciudad NVARCHAR(80) NULL;
 END
 GO
