@@ -20,18 +20,49 @@ export const ReportesAdmin: React.FC = () => {  const [tipoReporte, setTipoRepor
   const actualizarDataMart = async () => {
     try {
       setRefrescandoMart(true);
-      setMensajeMart(null);
+      setMensajeMart({ tipo: 'ok', texto: 'ETL iniciado en Cloud Run. Esperando resultados de BigQuery…' });
       const res = await api.post('/admin/datamart/refresh');
-      const data = res.data.data;
-      setMensajeMart({
-        tipo: 'ok',
-        texto: `Data Mart actualizado: ${data.filas.habitos} filas de hábitos y ${data.filas.controles} de controles (${(data.duracionMs / 1000).toFixed(1)} s). Corte: ${data.fechaCorte || 'sin datos'}.`,
-      });
-      fetchReporte();
+      const runId = res.data.data.runId as string;
+      const startedAt = Date.now();
+      let finished = false;
+
+      while (Date.now() - startedAt < 10 * 60 * 1000) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        const statusRes = await api.get(`/admin/datamart/refresh/${runId}`);
+        const data = statusRes.data.data;
+
+        if (data.estado === 'OK') {
+          setMensajeMart({
+            tipo: 'ok',
+            texto: `Data Mart actualizado en BigQuery: ${data.filas.habitos} filas de hábitos y ${data.filas.controles} de controles (${(data.duracionMs / 1000).toFixed(1)} s). Corte: ${data.fechaCorte || 'sin datos'}.`,
+          });
+          await fetchReporte();
+          finished = true;
+          break;
+        }
+
+        if (data.estado === 'ERROR') {
+          setMensajeMart({
+            tipo: 'error',
+            texto: data.mensaje || 'El ETL terminó con error. Revisa Cloud Logging y mart.VALIDACIONES.',
+          });
+          finished = true;
+          break;
+        }
+
+        setMensajeMart({ tipo: 'ok', texto: 'ETL en ejecución en Cloud Run…' });
+      }
+
+      if (!finished) {
+        setMensajeMart({
+          tipo: 'error',
+          texto: 'El ETL no terminó en 10 minutos. Revisa Cloud Run Jobs y Cloud Logging.',
+        });
+      }
     } catch (e: any) {
       setMensajeMart({
         tipo: 'error',
-        texto: e?.response?.data?.error?.message || 'No se pudo actualizar el Data Mart.',
+        texto: e?.response?.data?.error?.message || 'No se pudo iniciar el ETL del Data Mart.',
       });
     } finally {
       setRefrescandoMart(false);
@@ -109,7 +140,7 @@ export const ReportesAdmin: React.FC = () => {  const [tipoReporte, setTipoRepor
             onClick={actualizarDataMart}
             disabled={refrescandoMart}
             className="px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-            title="Ejecuta el ETL 03 y 04 para actualizar la base dimensional"
+            title="Ejecuta el Cloud Run Job que reconstruye el Data Mart en BigQuery"
           >
             {refrescandoMart ? (
               <RefreshCw className="w-4 h-4 animate-spin" />

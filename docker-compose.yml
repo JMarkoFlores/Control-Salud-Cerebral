@@ -20,8 +20,8 @@ services:
       retries: 20
       start_period: 40s
 
-  # Job rápido: solo crea la base transaccional y, si SEED_DATA=true, el seed.
-  # La aplicación transaccional espera a este job, no al ETL dimensional.
+  # Job rápido: crea la base transaccional, carga el seed opcional y configura
+  # el login de solo lectura que usa etl-extract.
   db-init:
     build:
       context: .
@@ -32,30 +32,48 @@ services:
       INIT_MODE: oltp
       SEED_DATA: ${SEED_DATA:-false}
       RESET_DB: ${RESET_DB:-false}
+      ETL_DB_USER: ${ETL_DB_USER:-etl_reader}
+      ETL_DB_PASSWORD: ${ETL_DB_PASSWORD:-}
     depends_on:
       sqlserver:
         condition: service_healthy
     restart: "no"
 
-  # Job del Data Mart: ejecuta 01-05, carga dimensiones/hechos y crea el login BI.
-  # El backend BI espera a que termine; el backend transaccional no.
-  db-mart-init:
+  # Extracción de solo lectura del OLTP. Se expone por HTTPS en Dokploy.
+  etl-extract:
     build:
       context: .
-      dockerfile: deploy/Dockerfile
-    image: control-salud-cerebral-db-init:local
+      dockerfile: etl-extract/Dockerfile
+    image: control-salud-cerebral-etl-extract:local
     environment:
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?define MSSQL_SA_PASSWORD}
-      INIT_MODE: mart
-      RESET_MART: ${RESET_MART:-false}
-      BI_DB_USER: ${BI_DB_USER:-bi_lector}
-      BI_DB_PASSWORD: ${BI_DB_PASSWORD:-}
+      PORT: 4100
+      TZ: ${TZ:-America/Lima}
+      ETL_DB_SERVER: sqlserver
+      ETL_DB_PORT: 1433
+      ETL_DB_DATABASE: ${DB_DATABASE:-prevencion_cognitiva_oltp}
+      ETL_DB_USER: ${ETL_DB_USER:-etl_reader}
+      ETL_DB_PASSWORD: ${ETL_DB_PASSWORD:?define ETL_DB_PASSWORD}
+      ETL_DB_ENCRYPT: "true"
+      ETL_DB_TRUST_SERVER_CERTIFICATE: "true"
+      EXTRACT_TOKEN: ${EXTRACT_TOKEN:?define EXTRACT_TOKEN}
     depends_on:
       sqlserver:
         condition: service_healthy
       db-init:
         condition: service_completed_successfully
-    restart: "no"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   # Aplicación transaccional.
   backend:
@@ -80,7 +98,11 @@ services:
       DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:-false}
       DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-admin@saludcerebral.pe}
       DEMO_TITULAR_EMAIL: ${DEMO_TITULAR_EMAIL:-carlos.mendoza@gmail.com}
-      DATAMART_SCRIPTS_DIR: /app/bd-dim-sql
+      GCP_PROJECT_ID: ${GCP_PROJECT_ID:-}
+      GCP_REGION: ${GCP_REGION:-us-central1}
+      ETL_JOB_NAME: ${ETL_JOB_NAME:-etl-mart}
+      GCP_CREDENTIALS_JSON: ${GCP_CREDENTIALS_JSON:-}
+      BQ_DATASET_MART: ${BQ_DATASET_MART:-prevencion_cognitiva_mart}
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -107,7 +129,7 @@ services:
       backend:
         condition: service_healthy
 
-  # Dashboard BI: solo lectura del Data Mart.
+  # Dashboard BI: lee BigQuery, no SQL Server.
   bi-backend:
     build:
       context: .
@@ -116,21 +138,17 @@ services:
       NODE_ENV: production
       PORT: 4001
       TZ: ${TZ:-America/Lima}
-      DATA_SOURCE: sqlserver
-      BI_DB_SERVER: sqlserver
-      BI_DB_PORT: 1433
-      BI_DB_DATABASE: prevencion_cognitiva_mart
-      BI_DB_USER: ${BI_DB_USER:-bi_lector}
-      BI_DB_PASSWORD: ${BI_DB_PASSWORD:-}
-      BI_DB_ENCRYPT: "true"
-      BI_DB_TRUST_SERVER_CERTIFICATE: "true"
+      DATA_SOURCE: bigquery
+      BQ_PROJECT_ID: ${BQ_PROJECT_ID:?define BQ_PROJECT_ID}
+      BQ_LOCATION: ${BQ_LOCATION:-US}
+      BQ_DATASET_BI: ${BQ_DATASET_BI:-bi}
+      BQ_DATASET_MART: ${BQ_DATASET_MART:-prevencion_cognitiva_mart}
+      BQ_CREDENTIALS_JSON: ${BQ_CREDENTIALS_JSON:-}
+      BQ_MAX_BYTES_BILLED: ${BQ_MAX_BYTES_BILLED:-100000000}
       ADMIN_USER: ${BI_ADMIN_USER:-}
       ADMIN_PASSWORD_HASH: ${BI_ADMIN_PASSWORD_HASH:-}
       JWT_SECRET: ${BI_JWT_SECRET:-}
       JWT_EXPIRES_IN: ${BI_JWT_EXPIRES_IN:-8h}
-    depends_on:
-      db-mart-init:
-        condition: service_completed_successfully
     healthcheck:
       test:
         [
@@ -154,7 +172,7 @@ services:
       bi-backend:
         condition: service_healthy
 
-  # Administración web de las dos bases (CloudBeaver). Solo accesible con dominio propio.
+  # Administración web de la base OLTP (CloudBeaver). Solo accesible con dominio propio.
   cloudbeaver:
     build:
       context: .

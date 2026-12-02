@@ -7,8 +7,8 @@ services:
     restart: unless-stopped
   db-init:
     restart: "no"
-  db-mart-init:
-    restart: "no"
+  etl-extract:
+    restart: unless-stopped
   backend:
     restart: unless-stopped
   frontend:
