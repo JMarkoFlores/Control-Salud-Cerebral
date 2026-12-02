@@ -1,4 +1,6 @@
-# G1 — Data Mart y ETL
+# G1 — Data Mart y ETL (LEGADO T-SQL)
+
+> **LEGADO:** esta versión en SQL Server se conserva como referencia académica. La implementación vigente del Data Mart está en **BigQuery** (`../bd-bq/`) y el ETL corre en **Cloud Run Jobs** (`../etl/`). No ejecutes estos scripts en el despliegue actual.
 
 **Proyecto:** Prevención del deterioro cognitivo mediante hábitos diarios.  
 **Motor:** SQL Server 2022 (T-SQL), administrado desde SSMS.  

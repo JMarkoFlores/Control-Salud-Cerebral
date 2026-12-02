@@ -6,6 +6,9 @@ services:
   sqlserver:
     ports:
       - "1433:1433"
+  etl-extract:
+    ports:
+      - "4100:4100"
   backend:
     ports:
       - "4000:4000"

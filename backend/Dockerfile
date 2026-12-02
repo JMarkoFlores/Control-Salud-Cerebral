@@ -16,7 +16,6 @@ ENV NODE_ENV=production
 COPY backend/package.json backend/pnpm-lock.yaml backend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --prod --no-optional
 COPY --from=build /app/backend/dist ./dist
-COPY bd-dim-sql /app/bd-dim-sql
 USER node
 EXPOSE 4000
 CMD ["node", "dist/server.js"]

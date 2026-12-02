@@ -49,7 +49,7 @@ export interface Filters {
 }
 
 export interface MetaInfo {
-  source: 'mock' | 'sqlserver';
+  source: 'mock' | 'sqlserver' | 'bigquery';
   fechaCorte: string | null;
   lastClosedWeek: string | null;
   lastClosedMonth: string | null;
@@ -230,7 +230,7 @@ export interface ChartSpec {
 
 export interface DashboardResponse {
   view: ViewId;
-  source: 'mock' | 'sqlserver';
+  source: 'mock' | 'sqlserver' | 'bigquery';
   fechaCorte: string | null;
   filters: Filters;
   narrative: string;

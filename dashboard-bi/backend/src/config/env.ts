@@ -13,7 +13,14 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(4001),
     TZ: z.string().default('America/Lima'),
 
-    DATA_SOURCE: z.enum(['mock', 'sqlserver']).default('mock'),
+    DATA_SOURCE: z.enum(['mock', 'sqlserver', 'bigquery']).default('mock'),
+
+    BQ_PROJECT_ID: z.string().optional(),
+    BQ_LOCATION: z.string().default('US'),
+    BQ_DATASET_BI: z.string().default('bi'),
+    BQ_DATASET_MART: z.string().default('prevencion_cognitiva_mart'),
+    BQ_CREDENTIALS_JSON: z.string().optional(),
+    BQ_MAX_BYTES_BILLED: z.coerce.number().int().positive().default(100_000_000),
 
     BI_DB_SERVER: z.string().optional(),
     BI_DB_PORT: z.coerce.number().int().positive().default(1433),
@@ -58,6 +65,14 @@ const envSchema = z
           });
         }
       }
+    }
+
+    if (value.DATA_SOURCE === 'bigquery' && !value.BQ_PROJECT_ID) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['BQ_PROJECT_ID'],
+        message: 'BQ_PROJECT_ID es obligatorio cuando DATA_SOURCE=bigquery'
+      });
     }
   });
 

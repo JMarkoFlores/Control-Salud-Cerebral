@@ -24,8 +24,9 @@ router.get('/reportes/actividad', controller.getReporteActividad);
 router.get('/reportes/social', controller.getReporteSocial);
 router.get('/reportes/cardio', controller.getReporteCardio);
 
-// Refresco manual del Data Mart dimensional (ETL 03 + 04)
+// Disparo manual del Cloud Run Job que reconstruye el Data Mart en BigQuery.
 router.post('/datamart/refresh', datamartController.refresh);
+router.get('/datamart/refresh/:runId', datamartController.status);
 
 // Reglas de alerta
 router.get('/reglas', controller.getReglas);
