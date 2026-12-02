@@ -11,7 +11,7 @@ import {
   WeeklyRow
 } from '../types';
 import { env } from '../config/env';
-import { formatMonthLabel, formatWeekLabel, monthOf, yearOf } from '../utils/date';
+import { endOfMonth, formatMonthLabel, formatWeekLabel, monthOf, yearOf } from '../utils/date';
 import { STATE_LABELS } from '../utils/calc';
 import { TtlCache } from '../utils/cache';
 
@@ -239,7 +239,7 @@ export class SqlServerRepository implements DashboardRepository {
         months: lastClosedWeek ? [monthOf(lastClosedWeek)] : [],
         weeks: lastClosedWeek ? [lastClosedWeek] : [],
         from: lastClosedMonth ?? undefined,
-        to: lastClosedMonth ?? undefined
+        to: lastClosedMonth ? endOfMonth(lastClosedMonth) : undefined
       }
     };
     this.metaCache.set('meta', meta);
@@ -287,9 +287,11 @@ export class SqlServerRepository implements DashboardRepository {
   }
 
   private async loadFilterOptions(filters: Filters): Promise<FilterOptions> {
-    const [weeklyFiltered, fcmFiltered, controlsFiltered, yearRows, weekRows,
+    const [weeklyFiltered, fcmFiltered, controlsFiltered, yearRows, monthRows, weekRows,
       locationRows, provinceRows, districtRows, sexRows, ageRows, stateRows, participantRows] = await Promise.all([
       this.getWeeklyRows(filters), this.getFcmRows(filters), this.getControlRows(filters),
+      // Para listar todos los años disponibles no se debe aplicar el año ya seleccionado.
+      this.getIndicatorRows({ ...filters, years: [], months: [], weeks: [] }),
       this.getIndicatorRows({ ...filters, months: [], weeks: [] }),
       this.getWeeklyRows({ ...filters, weeks: [] }),
       this.getIndicatorRows({ ...filters, department: undefined, province: undefined, districts: [] }),
@@ -310,7 +312,7 @@ export class SqlServerRepository implements DashboardRepository {
       ...controlsFiltered.filter((row) => ['PENDIENTE', 'META_INCOMPLETA', 'NO_PROGRAMADO', 'SIN_META', 'NO_VIGENTE'].includes(row.estado_datos)).map((row) => row.estado_datos)
     ]);
     const years = unique(yearRows.map((row) => yearOf(row.periodo))).sort((a, b) => b - a);
-    const months = unique(yearRows.map((row) => monthOf(row.periodo))).sort((a, b) => a - b);
+    const months = unique(monthRows.map((row) => monthOf(row.periodo))).sort((a, b) => a - b);
     const weeks = unique(weekRows.map((row) => row.periodo)).sort();
     const meta = await this.getMeta();
     return {

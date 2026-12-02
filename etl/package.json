@@ -1,0 +1,24 @@
+{
+  "name": "etl-mart",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ETL de extracción SQL Server y carga del Data Mart en BigQuery",
+  "main": "dist/index.js",
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@google-cloud/bigquery": "^7.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

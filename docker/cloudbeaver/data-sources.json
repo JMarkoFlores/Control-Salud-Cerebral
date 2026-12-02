@@ -5,7 +5,7 @@
       "provider": "sqlserver",
       "driver": "microsoft",
       "name": "SQL Server (salud cerebral)",
-      "description": "Instancia unica: OLTP y Data Mart del piloto Trujillo",
+      "description": "OLTP del piloto Trujillo. El Data Mart vive en BigQuery.",
       "save-password": true,
       "read-only": false,
       "configuration": {

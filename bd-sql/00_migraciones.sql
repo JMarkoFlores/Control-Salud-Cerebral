@@ -1,7 +1,7 @@
--- 00_Migraciones.sql
--- Migraciones idempotentes para bases creadas con versiones anteriores del OLTP.
--- db-init lo ejecuta ANTES de los scripts del Data Mart (02_ETL.sql lee columnas
--- que no existían en instalaciones antiguas, p. ej. ubicacion.ciudad).
+-- 00_migraciones.sql
+-- Migraciones idempotentes para OLTPs creados con versiones anteriores.
+-- db-init lo ejecuta siempre después de crear/verificar la base; el ETL hacia
+-- BigQuery (etl/src/schemas.ts) lee ubicacion.ciudad como campo REQUIRED.
 -- Cada bloque comprueba el estado antes de actuar, así que es seguro repetirlo.
 
 USE [prevencion_cognitiva_oltp];
@@ -49,24 +49,5 @@ BEGIN
     BEGIN CATCH
         PRINT '[migracion] uq_ubicacion: ' + ERROR_MESSAGE();
     END CATCH
-END
-GO
-
--- ---------------------------------------------------------------------------
--- M2. DIM_UBICACION.ciudad (Data Mart creado antes del cambio de ETL).
---     Respaldo por si el Data Mart sobrevive a un RESET_MART=false.
---     Sin USE: 00_Migraciones corre ANTES de 01_Crear_DataMart.sql, así que el
---     Data Mart puede no existir todavía; se califican los nombres con 3 partes.
--- ---------------------------------------------------------------------------
-IF OBJECT_ID(N'[prevencion_cognitiva_mart].[dbo].[DIM_UBICACION]', N'U') IS NOT NULL
-   AND NOT EXISTS (
-       SELECT 1
-       FROM [prevencion_cognitiva_mart].sys.columns
-       WHERE object_id = OBJECT_ID(N'[prevencion_cognitiva_mart].[dbo].[DIM_UBICACION]')
-         AND name = N'ciudad'
-   )
-BEGIN
-    PRINT '[migracion] DIM_UBICACION: agregando columna ciudad';
-    ALTER TABLE [prevencion_cognitiva_mart].[dbo].[DIM_UBICACION] ADD ciudad NVARCHAR(80) NULL;
 END
 GO

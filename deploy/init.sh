@@ -1,71 +1,99 @@
 #!/usr/bin/env bash
+# Inicialización del OLTP y del login de solo lectura para el ETL de BigQuery.
+#
+# Modos:
+#   INIT_MODE=oltp  Crea/verifica la base transaccional y, si corresponde, carga el seed.
+#   INIT_MODE=all   Igual que oltp (se conserva por compatibilidad).
 set -euo pipefail
+
 trap 'status=$?; echo "[db-init] ERROR: inicialización interrumpida (código $status). No se borraron datos automáticamente; revise el primer error anterior."; exit "$status"' ERR
 
-export SQLCMDPASSWORD="${MSSQL_SA_PASSWORD:-}"
+MODE="${INIT_MODE:-oltp}"
 SQLCMD=/opt/mssql-tools18/bin/sqlcmd
 if [ ! -x "$SQLCMD" ]; then
   SQLCMD=/opt/mssql-tools/bin/sqlcmd
 fi
+
+# sqlcmd lee la contraseña de esta variable; no se pasa por argv.
+export SQLCMDPASSWORD="${MSSQL_SA_PASSWORD:-}"
 
 run() {
   echo "[db-init] ejecutando $1"
   "$SQLCMD" -S sqlserver -U sa -C -b -I -i "$1"
 }
 
-echo "[db-init] esperando a sqlserver..."
-until "$SQLCMD" -S sqlserver -U sa -C -b -I -Q "SELECT 1" >/dev/null 2>&1; do
-  sleep 3
-done
+wait_for_sqlserver() {
+  echo "[db-init] esperando a sqlserver..."
+  until "$SQLCMD" -S sqlserver -U sa -C -b -I -Q "SELECT 1" >/dev/null 2>&1; do
+    sleep 3
+  done
+}
 
-if [ "${RESET_DB:-false}" = "true" ]; then
-  echo "[db-init] RESET_DB=true: eliminando bases existentes"
+database_exists() {
+  local name="$1"
+  local result
+  result=$("$SQLCMD" -S sqlserver -U sa -C -b -I -h -1 -W \
+    -Q "SET NOCOUNT ON; SELECT ISNULL(DB_ID(N'${name}'), 0);" | tr -d '[:space:]')
+  [ -n "$result" ] && [ "$result" != "0" ]
+}
+
+drop_database() {
+  local name="$1"
   "$SQLCMD" -S sqlserver -U sa -C -b -I -Q \
-    "IF DB_ID(N'prevencion_cognitiva_oltp') IS NOT NULL BEGIN ALTER DATABASE [prevencion_cognitiva_oltp] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [prevencion_cognitiva_oltp]; END; IF DB_ID(N'prevencion_cognitiva_mart') IS NOT NULL BEGIN ALTER DATABASE [prevencion_cognitiva_mart] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [prevencion_cognitiva_mart]; END;"
-fi
+    "IF DB_ID(N'${name}') IS NOT NULL BEGIN ALTER DATABASE [${name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [${name}]; END;"
+}
 
-if [ "${RESET_MART:-false}" = "true" ]; then
-  echo "[db-init] RESET_MART=true: eliminando el Data Mart"
-  "$SQLCMD" -S sqlserver -U sa -C -b -I -Q \
-    "IF DB_ID(N'prevencion_cognitiva_mart') IS NOT NULL BEGIN ALTER DATABASE [prevencion_cognitiva_mart] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [prevencion_cognitiva_mart]; END;"
-fi
+init_extract_login() {
+  if [ -z "${ETL_DB_USER:-}" ] || [ -z "${ETL_DB_PASSWORD:-}" ]; then
+    echo "[db-init] ETL_DB_USER/ETL_DB_PASSWORD no definidos: se omite el login etl_reader."
+    return
+  fi
+  if [[ ! "$ETL_DB_USER" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    echo "[db-init] ETL_DB_USER solo puede contener letras, números y guion bajo; debe comenzar con letra o guion bajo" >&2
+    exit 1
+  fi
 
-OLTP_EXISTS=$("$SQLCMD" -S sqlserver -U sa -C -b -I -h -1 -W \
-  -Q "SET NOCOUNT ON; SELECT ISNULL(DB_ID(N'prevencion_cognitiva_oltp'), 0);" | tr -d '[:space:]')
+  local etl_password_sql
+  etl_password_sql=$(printf '%s' "$ETL_DB_PASSWORD" | sed "s/'/''/g")
+  "$SQLCMD" -S sqlserver -U sa -C -b -I \
+    -v "ETL_DB_USER=$ETL_DB_USER" "ETL_DB_PASSWORD=$etl_password_sql" \
+    -i /scripts/etl-login.sql
+}
 
-if [ "$OLTP_EXISTS" = "0" ] || [ -z "$OLTP_EXISTS" ]; then
-  run /scripts/bd-sql/bd-transaccional.sql
+init_oltp() {
+  if [ "${RESET_DB:-false}" = "true" ]; then
+    echo "[db-init] RESET_DB=true: eliminando OLTP"
+    drop_database "prevencion_cognitiva_oltp"
+  fi
+
+  if database_exists "prevencion_cognitiva_oltp"; then
+    echo "[db-init] OLTP existente: se omite creación"
+  else
+    run /scripts/bd-sql/bd-transaccional.sql
+  fi
+
+  # Migraciones idempotentes para OLTPs creados con versiones anteriores
+  # (p. ej. ubicacion.ciudad, requerida por el ETL hacia BigQuery).
+  run /scripts/bd-sql/00_migraciones.sql
+
+  # En modo demostración el seed se ejecuta también sobre una base existente.
+  # Es idempotente: sus INSERT usan IF NOT EXISTS / NOT EXISTS.
   if [ "${SEED_DATA:-false}" = "true" ]; then
+    echo "[db-init] SEED_DATA=true: ejecutando seed de demostración (idempotente)"
     run /scripts/bd-sql/seed-data.sql
   fi
-else
-  echo "[db-init] OLTP existente: se omite creacion y seed"
-fi
 
-# Migraciones idempotentes: alinean bases creadas con versiones anteriores
-# (p. ej. ubicacion.ciudad) antes de que el ETL las lea.
-run /scripts/bd-dim-sql/00_Migraciones.sql
-run /scripts/bd-dim-sql/01_Crear_DataMart.sql
-run /scripts/bd-dim-sql/02_ETL.sql
-run /scripts/bd-dim-sql/03_Vistas_Indicadores.sql
-run /scripts/bd-dim-sql/04_Validacion.sql
-run /scripts/bd-dim-sql/05_Reportes_DataMart.sql
+  init_extract_login
+}
 
-if [ -z "${BI_DB_USER:-}" ] || [ -z "${BI_DB_PASSWORD:-}" ]; then
-  echo "[db-init] BI_DB_USER y BI_DB_PASSWORD son obligatorios para configurar el acceso de lectura BI" >&2
-  exit 1
-fi
-if [[ ! "$BI_DB_USER" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-  echo "[db-init] BI_DB_USER solo puede contener letras, números y guion bajo; debe comenzar con letra o guion bajo" >&2
-  exit 1
-fi
-
-# Escapar comillas simples antes de pasarlo como variable de sqlcmd. El valor
-# nunca se imprime; solo la ruta del script aparece en el log.
-BI_DB_PASSWORD_SQL=$(printf '%s' "$BI_DB_PASSWORD" | sed "s/'/''/g")
-"$SQLCMD" -S sqlserver -U sa -P "$MSSQL_SA_PASSWORD" -C -b -I \
-  -v "BI_DB_USER=$BI_DB_USER" "BI_DB_PASSWORD=$BI_DB_PASSWORD_SQL" \
-  -i /scripts/bi-login.sql
-unset BI_DB_PASSWORD_SQL
-
-echo "[db-init] bases y acceso de lectura BI inicializados"
+case "$MODE" in
+  oltp|all)
+    wait_for_sqlserver
+    init_oltp
+    echo "[db-init] OLTP y login de extracción inicializados"
+    ;;
+  *)
+    echo "[db-init] INIT_MODE inválido: $MODE (use oltp o all)" >&2
+    exit 1
+    ;;
+esac

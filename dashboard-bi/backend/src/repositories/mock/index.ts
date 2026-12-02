@@ -68,7 +68,8 @@ export class MockRepository implements DashboardRepository {
     const fcmFiltered = applyFilters(MOCK_FCM, filters, 'month');
     const controlsFiltered = applyFilters(MOCK_CONTROLS, filters, 'month');
 
-    const yearFilter = { ...filters, months: [], weeks: [] };
+    const yearFilter = { ...filters, years: [], months: [], weeks: [] };
+    const monthFilter = { ...filters, months: [], weeks: [] };
     const weekFilter = { ...filters, weeks: [] };
 
     const yearRows = [
@@ -76,8 +77,8 @@ export class MockRepository implements DashboardRepository {
       ...applyFilters(MOCK_FCM, yearFilter, 'month')
     ];
     const monthRows = [
-      ...applyFilters(MOCK_WEEKLY, yearFilter, 'week'),
-      ...applyFilters(MOCK_FCM, yearFilter, 'month')
+      ...applyFilters(MOCK_WEEKLY, monthFilter, 'week'),
+      ...applyFilters(MOCK_FCM, monthFilter, 'month')
     ];
     const weekRows = applyFilters(MOCK_WEEKLY, weekFilter, 'week');
 

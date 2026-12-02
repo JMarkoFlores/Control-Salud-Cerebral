@@ -42,6 +42,14 @@ export const env = {
     .filter(Boolean),
   TZ: process.env.TZ || 'America/Lima',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+  // Disparo del ETL de BigQuery desde el panel administrador.
+  GCP: {
+    projectId: process.env.GCP_PROJECT_ID || '',
+    region: process.env.GCP_REGION || 'us-central1',
+    etlJobName: process.env.ETL_JOB_NAME || 'etl-mart',
+    credentialsJson: process.env.GCP_CREDENTIALS_JSON || '',
+    bqDatasetMart: process.env.BQ_DATASET_MART || 'prevencion_cognitiva_mart',
+  },
   // Acceso demo: permite entrar con botones sin exponer credenciales en el frontend.
   DEMO_LOGIN: {
     enabled: process.env.DEMO_LOGIN_ENABLED === 'true',

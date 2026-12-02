@@ -5,6 +5,10 @@ include:
 services:
   sqlserver:
     restart: unless-stopped
+  db-init:
+    restart: "no"
+  etl-extract:
+    restart: unless-stopped
   backend:
     restart: unless-stopped
   frontend:
@@ -13,7 +17,10 @@ services:
     restart: unless-stopped
   bi-frontend:
     restart: unless-stopped
-  # Panel de administración de BD. Debe quedar protegido con una segunda capa
-  # (basic auth de Traefik o allowlist de IP); nunca abierto sin auth.
-  cloudbeaver:
-    restart: unless-stopped
+  # Panel de administración de BD. Queda fuera del stack por defecto
+  # (profiles: ["admin"] en docker-compose.yml). Se arranca aparte:
+  #   docker compose -f docker-compose.prod.yml --profile admin up -d
+  # Debe quedar protegido con una segunda capa (basic auth de Traefik o
+  # allowlist de IP); nunca abierto sin auth.
+  # cloudbeaver:
+  #   restart: unless-stopped

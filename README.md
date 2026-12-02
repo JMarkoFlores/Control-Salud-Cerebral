@@ -3,6 +3,8 @@
 
 Sistema integral de salud digital diseñado bajo principios de Arquitectura Limpia en Capas (**Node.js / Express + TypeScript**) y una interfaz de usuario moderna, reactiva y accesible (**React 18 + Vite + Tailwind CSS + Recharts + Lucide**), conectado a una base de datos relacional robusta en **Microsoft SQL Server**.
 
+> **Nueva arquitectura analítica (2026):** el OLTP sigue en SQL Server/Dokploy, pero el Data Mart dimensional vive en **BigQuery**. El ETL corre en **Cloud Run Jobs + Cloud Scheduler**, la extracción se hace con `etl-extract` (solo lectura) y el dashboard React + Google Charts se conserva. Consulta [`docs/README.md`](docs/README.md) y [`bd-bq/README.md`](bd-bq/README.md).
+
 ---
 
 ## 📌 Tabla de Contenidos
@@ -11,7 +13,7 @@ Sistema integral de salud digital diseñado bajo principios de Arquitectura Limp
 3. [Roles del Sistema y Gestión Clínica](#3-roles-del-sistema-y-gestión-clínica)
 4. [Credenciales de Prueba (Demo)](#4-credenciales-de-prueba-demo)
 5. [Instalación y Despliegue Local](#5-instalación-y-despliegue-local)
-6. [Quickstart de Despliegue en VPS (Dokploy)](#6-quickstart-de-despliegue-en-vps-dokploy)
+6. [Despliegue en VPS (Dokploy) + BigQuery](#6-despliegue-en-vps-dokploy--bigquery)
 7. [Reglas de Negocio y Algoritmos Clínicos](#7-reglas-de-negocio-y-algoritmos-clínicos)
 8. [Estructura del Proyecto](#8-estructura-del-proyecto)
 
@@ -44,11 +46,18 @@ El proyecto **Control de Salud Cerebral** tiene como objetivo prevenir y mitigar
 - **Iconografía:** Lucide React.
 - **Asistente:** Widget interactivo de asistencia en tiempo real.
 
-### Base de Datos (`/bd-sql`)
+### Base de Datos transaccional (`/bd-sql`)
 - **Motor:** Microsoft SQL Server (Transact-SQL).
 - **Base de Datos:** `prevencion_cognitiva_oltp`.
 - **17 Tablas Normalizadas (3FN):**
   `ubicacion`, `persona`, `cuenta_rol`, `meta_semanal`, `sesion_fisica`, `contacto_social`, `confirmacion_diaria`, `control_programado`, `resultado_control`, `regla_alerta`, `ejecucion_regla`, `alerta`, `evaluacion_salud_cerebral`, `simulacion_riesgo`, `recordatorio`, `catalogo_logro`, `logro_obtenido`.
+
+### Analítica dimensional (`/bd-bq`, `/etl`, `/etl-extract`, `/infra`)
+- **Data Mart:** Google BigQuery, datasets `mart_stg`, `prevencion_cognitiva_mart` y `bi`.
+- **ETL:** Cloud Run Job `etl-mart`, programado con Cloud Scheduler.
+- **Extracción:** servicio `etl-extract` en Dokploy, login `etl_reader` de solo lectura.
+- **Dashboard:** `dashboard-bi` con `@google-cloud/bigquery`; React + Google Charts sin cambios visuales.
+- **Documentación:** [`docs/README.md`](docs/README.md).
 
 ---
 
@@ -157,109 +166,180 @@ pnpm dev
 
 Abre tu navegador en: **`http://localhost:5173`**
 
----
+### Paso 5: Levantar ambas aplicaciones y ambas bases con Docker
 
-## 6. Quickstart de Despliegue en VPS (Dokploy)
+El monorepo tiene dos aplicaciones: la transaccional y el dashboard dimensional. Con Docker se levanta SQL Server para el OLTP, `etl-extract` para la extracción de solo lectura y el dashboard BI que lee BigQuery:
 
-Topología: `Traefik → frontend (nginx :80) → backend :4000 → sqlserver :1433`. Ningún puerto se publica al host; solo el frontend tiene dominio HTTPS.
-
-### 6.1 Prerrequisitos
-- VPS con **4 GB de RAM mínimo** (SQL Server 2022 reserva ~1.5 GB).
-- DNS: registro `A` de `saludcerebral.giansmd.dev` hacia la IP del VPS. Si el dominio está en Cloudflare, dejar la nube en **DNS only** hasta que Let's Encrypt emita el certificado.
-- Repositorio privado `giansmd/Control-Salud-Cerebral-VPS` (el repo público original queda como `upstream`).
-
-### 6.2 Variables de entorno en Dokploy
-| Variable | Ejemplo / valor |
-| :--- | :--- |
-| `MSSQL_SA_PASSWORD` | contraseña fuerte, mínimo 8 caracteres con mayúscula, minúscula, número y símbolo |
-| `JWT_SECRET` | cadena aleatoria de 32+ caracteres (nunca reutilizar el ejemplo del repo) |
-| `CORS_ORIGINS` | vacío (solo mismo origen); lista por comas solo si el frontend vive en otro dominio |
-| `SEED_DATA` | `true` solo para la primera carga de datos demo; luego `false` |
-| `DEMO_LOGIN_ENABLED` | `true` para mostrar y habilitar los botones de acceso demo (sin contraseñas en el cliente) |
-| `RESET_DB` | `false` en operación normal. `true` elimina ambas bases y sus datos al desplegar |
-| `RESET_MART` | `false` en operación normal. `true` elimina y reconstruye el Data Mart |
-| `DB_DATABASE` | `prevencion_cognitiva_oltp` |
-| `MSSQL_MEMORY_LIMIT_MB` | `1536` |
-| `TZ` | `America/Lima` |
-| `BI_DB_USER` | `bi_lector` (opcional; usuario SQL de solo lectura) |
-| `BI_DB_PASSWORD` | contraseña fuerte para el login BI, obligatoria |
-| `BI_ADMIN_USER` | usuario administrador único del dashboard, obligatorio |
-| `BI_ADMIN_PASSWORD_HASH` | hash bcrypt del administrador, obligatorio |
-| `BI_JWT_SECRET` | secreto JWT propio del dashboard, 32+ caracteres, obligatorio |
-| `VITE_GOOGLE_MAPS_API_KEY` | opcional; clave pública restringida al subdominio del dashboard |
-
-Define las variables BI en Dokploy **antes del primer despliegue**. El hash bcrypt
-contiene `$`; introdúcelo entre comillas simples en el campo de variables de
-Dokploy para conservarlo íntegro (por ejemplo, `'$2b$...'`). No pegues la
-contraseña en lugar del hash. Ningún secreto se guarda en una imagen o en Git.
-
-### 6.3 Pasos
-1. En Dokploy: **Create Project → Compose**, conectar el repo privado y usar `docker-compose.prod.yml`.
-2. Pegar las variables de la tabla en **Environment** y desplegar. Se construyen `sqlserver`, `backend`, `frontend`, `bi-backend` y `bi-frontend`.
-3. **Domains**: dos entradas sobre el mismo host.
-   - `/` → servicio `frontend`, container port `80`.
-   - `/api` → servicio `backend`, container port `4000`.
-   Traefik resuelve por prefijo y evita depender del proxy interno de nginx.
-4. `db-init` se ejecuta automáticamente en cada despliegue (perfil `init`). Crea OLTP solo si no existe, carga el Data Mart con los pasos `01`–`07` y crea/actualiza el login `BI_DB_USER`, con permiso `SELECT` solo en el esquema `bi`. `bi-backend` espera que termine correctamente; el backend transaccional no depende de `db-init` ni del dashboard. Para lanzarlo a mano:
-   ```text
-   compose -p <appName> -f ./docker-compose.prod.yml --profile init run --rm db-init
-   ```
-5. Si necesitas datos demo, define `SEED_DATA=true` **antes del primer despliegue**. El seed solo se carga al crear OLTP; en operación normal déjalo en `false`. `RESET_DB` y `RESET_MART` deben permanecer en `false`: con `true`, el siguiente despliegue borrará respectivamente ambas bases o el Data Mart.
-6. **Domains**: conserva las rutas actuales de la app transaccional y añade un subdominio propio para el BI:
-   - `saludcerebral.giansmd.dev` → `frontend`, puerto `80` (la ruta `/api` actual continúa hacia `backend:4000`).
-   - `bi-saludcerebral.giansmd.dev` → `bi-frontend`, puerto `80`.
-   No compartas el dominio transaccional con el dashboard: ambos usan `/api` para servicios distintos.
-7. Verifica que `db-init` finalice con código 0, que los servicios queden saludables y que el dashboard abra en su subdominio.
-
-### 6.4 Actualizar el Data Mart
-En **Reportes Analíticos** (rol ADMIN) está el botón **Actualizar Data Mart**. Ejecuta `02_ETL.sql` (vistas de preparación, dimensiones y hechos) desde la base transaccional y devuelve filas cargadas, duración y fecha de corte. El endpoint es `POST /api/v1/admin/datamart/refresh` y rechaza ejecuciones simultáneas.
-
-### 6.5 Panel de bases de datos (CloudBeaver)
-- URL: `https://db-saludcerebral.giansmd.dev` (contenedor `cloudbeaver`, puerto interno 8978).
-- **Riesgo:** el panel maneja credenciales `sa` y está en Internet. Debe tener una segunda capa: basic auth de Traefik o allowlist de IP en el middleware del dominio. Sin eso, cualquiera que descubra el host llega al login del panel.
-- Usuario administrador `cbadmin`; contraseña en el gestor de secretos del equipo, nunca en el repo.
-- Una sola conexión compartida `SQL Server (salud cerebral)` sobre `sqlserver:1433`, con base por defecto `prevencion_cognitiva_oltp`. El Data Mart se abre desde el árbol de bases o con el prefijo `prevencion_cognitiva_mart.dbo.`.
-- En el primer uso de la conexión se piden usuario y contraseña de SQL Server; al marcar "Guardar credenciales para todos los usuarios con acceso" quedan cifradas en el volumen `cloudbeaver-data`.
-- Las conexiones viven en el volumen, así que sobreviven a redeploys. El entrypoint solo siembra la plantilla en el primer arranque.
-
-Alternativa por terminal dentro del VPS:
 ```bash
-docker exec -it control-salud-cerebral-lmb9cv-sqlserver-1 bash
-/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d prevencion_cognitiva_oltp
+cp .env.example .env
+# Completar MSSQL_SA_PASSWORD, JWT_SECRET y las variables BI.
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env up -d --build
 ```
 
-### 6.6 Copias de seguridad y recuperación
-- Programa copias de seguridad SQL de `prevencion_cognitiva_oltp` y `prevencion_cognitiva_mart` y almacénalas fuera del VPS. Por ejemplo, desde SQL Server:
+- Transaccional: `http://localhost:8080`
+- Dashboard BI: `http://localhost:8081`
+- SQL Server: `localhost:1433`
+
+`db-init` crea/verifica el OLTP, carga el seed opcional y configura `etl_reader`. El Data Mart se carga en BigQuery con `etl-mart` (Cloud Run Job). Si `SEED_DATA=false`, el dashboard mostrará exactamente los participantes que existan en el OLTP; no carga datos demo.
+
+### Paso 6: Dashboard BI con datos reales
+
+```bash
+cd dashboard-bi/backend
+cp .env.example .env
+# DATA_SOURCE=bigquery, BQ_*, ADMIN_*, JWT_SECRET
+pnpm install --frozen-lockfile
+pnpm hash -- "TuContraseñaSegura"   # copiar el hash a ADMIN_PASSWORD_HASH
+pnpm verify:bq
+pnpm dev
+```
+
+En otra terminal:
+
+```bash
+cd dashboard-bi/frontend
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Abre `http://localhost:5174`. Más detalle en `dashboard-bi/README.md`.
+
+---
+
+## 6. Despliegue en VPS (Dokploy) + BigQuery
+
+La arquitectura vigente mantiene el **OLTP en SQL Server/Dokploy** y mueve el **Data Mart dimensional a BigQuery**. El dashboard React + Google Charts se conserva. La guía detallada está en [`docs/05-despliegue-dokploy.md`](docs/05-despliegue-dokploy.md) y [`docs/06-despliegue-gcp.md`](docs/06-despliegue-gcp.md).
+
+Topología:
+
+```text
+Traefik → frontend / bi-frontend (nginx :80)
+        → backend :4000  ──► sqlserver :1433
+        → bi-backend :4001 ──► BigQuery
+        → etl-extract :4100 ──► sqlserver :1433 (solo lectura)
+Cloud Scheduler / backend → Cloud Run Job etl-mart → BigQuery + etl-extract
+```
+
+### 6.1 Prerrequisitos
+
+- VPS Linux x86-64 con **4 GB de RAM mínimo** (8 GB recomendable para SQL Server).
+- DNS: `saludcerebral.<dominio>`, `bi-saludcerebral.<dominio>` y `etl.<dominio>` hacia el VPS.
+- Dokploy con Docker Compose v2.20 o superior.
+- Proyecto GCP con BigQuery, Cloud Run, Cloud Scheduler, Secret Manager y Artifact Registry.
+- Repositorio privado en Dokploy; el repo público original queda como `upstream`.
+
+### 6.2 Variables de entorno en Dokploy
+
+| Variable | Valor |
+|---|---|
+| `MSSQL_SA_PASSWORD` | contraseña fuerte de SQL Server |
+| `MSSQL_PID` | `Developer` |
+| `MSSQL_MEMORY_LIMIT_MB` | `1536` (o `2048` con 8 GB) |
+| `TZ` | `America/Lima` |
+| `JWT_SECRET` | 32+ caracteres |
+| `JWT_EXPIRES_IN` | `7d` |
+| `CORS_ORIGINS` | vacío o lista por comas |
+| `DEMO_LOGIN_ENABLED` | `false` en producción real |
+| `DB_DATABASE` | `prevencion_cognitiva_oltp` |
+| `SEED_DATA` | `true` solo para demo |
+| `RESET_DB` | `false` |
+| `ETL_DB_USER` | `etl_reader` |
+| `ETL_DB_PASSWORD` | contraseña fuerte del login de solo lectura |
+| `EXTRACT_TOKEN` | token de 32+ caracteres para `etl-extract` |
+| `GCP_PROJECT_ID` | proyecto GCP |
+| `GCP_REGION` | `us-central1` |
+| `ETL_JOB_NAME` | `etl-mart` |
+| `GCP_CREDENTIALS_JSON` | base64 del SA `etl-trigger` |
+| `BQ_PROJECT_ID` | proyecto GCP |
+| `BQ_LOCATION` | `US` |
+| `BQ_DATASET_BI` | `bi` |
+| `BQ_DATASET_MART` | `prevencion_cognitiva_mart` |
+| `BQ_CREDENTIALS_JSON` | base64 del SA `bi-reader` |
+| `BQ_MAX_BYTES_BILLED` | `100000000` |
+| `BI_ADMIN_USER` | administrador único del dashboard |
+| `BI_ADMIN_PASSWORD_HASH` | hash bcrypt entre comillas simples |
+| `BI_JWT_SECRET` | 32+ caracteres |
+| `BI_JWT_EXPIRES_IN` | `8h` |
+| `VITE_GOOGLE_MAPS_API_KEY` | opcional |
+
+Notas:
+
+- No existen `RESET_MART`, `BI_DB_USER` ni `BI_DB_PASSWORD`: el Mart ya no vive en SQL Server.
+- `ETL_DB_PASSWORD` se usa para crear `etl_reader` con `db_datareader`.
+- Los secretos GCP se guardan como variables de Dokploy; nunca en el repositorio ni en el frontend.
+
+### 6.3 Servicios y orden de arranque
+
+1. `sqlserver`: OLTP.
+2. `db-init`: crea el OLTP, carga el seed opcional y configura `etl_reader`.
+3. `etl-extract`: servicio de extracción de solo lectura.
+4. `backend`: app transaccional + disparo del ETL.
+5. `frontend`: app transaccional.
+6. `bi-backend`: lee BigQuery.
+7. `bi-frontend`: dashboard React + Google Charts.
+8. `cloudbeaver`: administración del OLTP; proteger con segunda capa.
+
+Comandos:
+
+```bash
+# Local
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env up -d --build
+
+# Producción / Dokploy
+docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+```
+
+### 6.4 Domains en Dokploy
+
+- `saludcerebral.<dominio>` → `frontend:80`.
+- `bi-saludcerebral.<dominio>` → `bi-frontend:80`.
+- `etl.<dominio>` → `etl-extract:4100`.
+
+No compartas dominios: las apps usan `/api` para backends distintos. No publiques `sqlserver:1433`.
+
+### 6.5 Actualizar el Data Mart
+
+- **Automático:** Cloud Scheduler ejecuta `etl-mart` a las 02:00 America/Lima.
+- **Manual:** **Reportes Analíticos → Actualizar Data Mart**. El backend dispara el job, recibe un `runId` y consulta `ETL_RUNS` hasta `OK` o `ERROR`.
+- **Terminal:**
+  ```bash
+  gcloud run jobs execute etl-mart --region=us-central1 --wait
+  ```
+- El dashboard cachea metadatos, filtros y respuestas durante cinco minutos (`CACHE_TTL_MS=300000`).
+- Si una validación falla, revisa `mart.VALIDACIONES` y Cloud Logging.
+
+### 6.6 Panel de bases de datos (CloudBeaver)
+
+- CloudBeaver queda para el **OLTP**. BigQuery se administra desde la consola de GCP o `bq`.
+- Protege CloudBeaver con basic auth de Traefik o allowlist de IP.
+- La conexión usa `sqlserver:1433` dentro de la red de Docker.
+
+### 6.7 Copias de seguridad y recuperación
+
+- Programa copias de `prevencion_cognitiva_oltp`:
   ```sql
   BACKUP DATABASE [prevencion_cognitiva_oltp]
     TO DISK = N'/var/opt/mssql/data/prevencion_cognitiva_oltp.bak' WITH INIT, COMPRESSION;
-  BACKUP DATABASE [prevencion_cognitiva_mart]
-    TO DISK = N'/var/opt/mssql/data/prevencion_cognitiva_mart.bak' WITH INIT, COMPRESSION;
   ```
-  Copia los `.bak` fuera del contenedor/volumen y rota los nombres para conservar versiones. Comprueba periódicamente que una copia se pueda restaurar.
-- Si `db-init` falla, consulta sus logs desde el primer error. No elimina datos automáticamente. Corrige la causa y vuelve a desplegar; si la inicialización dejó una base incompleta, revisa el estado de las bases o restaura una copia antes de elegir una reparación. No uses `RESET_DB=true` salvo que realmente quieras borrar OLTP y Data Mart.
+- BigQuery tiene time travel y snapshots; documenta la retención.
+- Si `db-init` falla, revisa logs y no uses `RESET_DB=true` salvo que quieras borrar el OLTP.
 
-### 6.7 Notas
-- `msnodesqlv8` (autenticación Windows) queda como dependencia opcional: en el servidor se usa autenticación SQL con `sa`.
-- Los cambios de esquema se aplican volviendo a ejecutar el job `db-init`; los scripts `01` a `07` son idempotentes.
-- El VPS debe ser Linux x86-64 y contar con al menos 4 GB de RAM.
-- Los cambios del Data Mart se aplican al redesplegar; las tablas de hechos se recargan en una transacción y las dimensiones se actualizan por sus identificadores de origen.
+### 6.8 Notas
 
+- `msnodesqlv8` sigue como dependencia opcional; en el servidor se usa autenticación SQL.
+- El dashboard solo lee las vistas `bi.*`; `bi-reader` no debe leer `DIM_PERSONA`.
+- El ETL es idempotente: dimensiones con `MERGE`, hechos con reemplazo atómico.
+- Los scripts T-SQL de `bd-dim-sql/` quedan como legado; los vigentes están en `bd-bq/`.
 
-### 6.7 Seguridad (repo público)
-Este repositorio es público: nada de lo que se commitea aquí es secreto.
+### 6.9 Seguridad
 
-- **Secretos solo en Dokploy / `.env` local.** `JWT_SECRET` (32+ caracteres aleatorios) y `MSSQL_SA_PASSWORD` nunca se commitean. `backend/.env` está en `.gitignore` y en `.dockerignore`.
-- **Sin valores por defecto para secretos.** Si falta `JWT_SECRET`, el backend no arranca (fail-closed).
-- **CORS cerrado:** solo mismo origen. Si se necesita otro dominio, declararlo en `CORS_ORIGINS`.
-- **Rate limiting:** 300 req/15 min por IP en la API, 10 intentos/15 min en login y registro, 30/15 min en el chatbot.
-- **Contraseñas:** mínimo 8 caracteres con letra y número; hash `bcrypt` con costo 12.
-- **Panel de BD (CloudBeaver):** maneja credenciales `sa`; protegerlo con basic auth de Traefik o allowlist de IP. Nunca dejarlo sin segunda capa.
-- **Cuentas demo:** las contraseñas del seed son públicas. No cargar `SEED_DATA=true` en producción o cambiar las claves de inmediato.
-- **Historial de git:** versiones antiguas del repo contienen un `JWT_SECRET` de ejemplo. No reutilizar ese valor; rotar el secreto de producción invalida todas las sesiones.
-- **Cabeceras:** Helmet en la API y CSP, HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy` y `Permissions-Policy` en nginx.
-
----
+- Secretos solo en Dokploy/Secret Manager; nunca en el repo.
+- `JWT_SECRET` es obligatorio (fail-closed).
+- CORS cerrado por defecto.
+- Rate limiting en la API y en `etl-extract`.
+- No exponer 1433; el único acceso externo al OLTP es `etl-extract` por HTTPS con token.
+- CloudBeaver protegido con segunda capa.
+- Revisa los permisos de los service accounts en [`docs/13-seguridad.md`](docs/13-seguridad.md).
 
 ## 7. Reglas de Negocio y Algoritmos Clínicos
 
@@ -324,5 +404,21 @@ Control-Salud-Cerebral/
 │   ├── package.json
 │   ├── tailwind.config.js
 │   └── vite.config.ts
+├── bd-bq/                         # Data Mart BigQuery: 00 datasets, 01 DDL, 02 dims, 03 hechos, 04 vistas, 05 validación
+├── bd-dim-sql/                    # LEGADO T-SQL del Data Mart (referencia, no se ejecuta)
+├── etl-extract/                   # Servicio de extracción NDJSON de solo lectura (Dokploy)
+├── etl/                           # Cloud Run Job que carga el Data Mart en BigQuery
+├── infra/                         # Scripts gcloud: setup, deploy del job y Scheduler
+├── docs/                          # Arquitectura, modelo, despliegue, runbook y pruebas
+├── dashboard-bi/                  # Segunda aplicación: dashboard dimensional
+│   ├── backend/                   # Express + @google-cloud/bigquery, solo lectura de bi.*
+│   └── frontend/                  # React + Vite + Google Charts
+├── deploy/
+│   ├── Dockerfile                 # Imagen one-shot del OLTP
+│   ├── init.sh                    # Crea OLTP, seed y login etl_reader
+│   └── etl-login.sql              # Login SQL de solo lectura para etl-extract
+├── docker-compose.yml             # Apps + OLTP + etl-extract
+├── docker-compose.dev.yml         # Puertos locales 8080/8081/4100
+├── docker-compose.prod.yml        # Dokploy, sin puertos publicados
 └── README.md                      # Documentación completa del sistema
 ```

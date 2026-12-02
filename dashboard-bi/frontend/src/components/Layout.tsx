@@ -65,6 +65,11 @@ function Header({
                 Datos de prueba
               </span>
             )}
+            {meta?.source === 'bigquery' && (
+              <span className="ml-1 rounded bg-sky-100 px-1 py-0.5 font-semibold text-sky-700">
+                BigQuery
+              </span>
+            )}
           </p>
         </div>
       </div>
