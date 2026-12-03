@@ -4,7 +4,7 @@
 > **Última actualización:** 2026-12-02.  
 > **Nota:** este documento es la copia del plan usado para implementar el repositorio. Las evidencias de despliegue se registran en `docs/10-pruebas-aceptacion.md`.
 >
-> **Ejecución 2026-12-02:** en el proyecto `inteligenciadenegocios-516004` se crearon datasets, service accounts, roles de proyecto, IAM de dataset, claves de `etl-trigger`/`bi-reader` y el secreto `extract-api-token`. El script `00_setup.sh` quedó ajustado para usar `bq update` y evitar el requisito de allowlisting de `bq add-iam-policy-binding`. Pendiente: desplegar `etl-extract`, el job y el dashboard; autorizar vistas después de la primera carga.  
+> **Ejecución 2026-12-03:** en el proyecto `inteligenciadenegocios-516004` se crearon datasets, service accounts, roles de proyecto, IAM de dataset, claves de `etl-trigger`/`bi-reader` y el secreto `extract-api-token`. Se desplegó `etl-extract`, se ejecutó `etl-mart` con éxito (`ETL_RUNS=OK`, 36 hábitos y 36 controles), se crearon y autorizaron las 5 vistas, y `verify:bq` confirmó que `bi-reader` lee las vistas pero no `DIM_PERSONA`. Pendiente: redesplegar el dashboard en Dokploy y probar el disparo manual.
 > **Alcance:** mover el Data Mart dimensional de SQL Server a BigQuery, manteniendo el OLTP en SQL Server/Dokploy y el dashboard React + Google Charts.  
 > **Regla de oro:** ninguna fase se marca como terminada hasta que su documentación esté actualizada y enlazada. Cada vez que se ejecute un comando o se tome una decisión, se registra en la documentación de la fase.
 

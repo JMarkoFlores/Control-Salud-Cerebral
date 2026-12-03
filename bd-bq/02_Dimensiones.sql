@@ -4,6 +4,7 @@
 -- =============================================================================
 
 DECLARE fecha_corte DATE DEFAULT CURRENT_DATE('America/Lima');
+DECLARE desde DATE;
 
 -- D1. PERSONA -----------------------------------------------------------------
 -- Las personas nuevas reciben una KEY secuencial estable. Las existentes la conservan.
@@ -81,7 +82,6 @@ FROM (
 )
 GROUP BY persona_id;
 
-DECLARE desde DATE;
 SET desde = (
   SELECT DATE_TRUNC(IFNULL(MIN(inicio_seguimiento), fecha_corte), MONTH)
   FROM inicio

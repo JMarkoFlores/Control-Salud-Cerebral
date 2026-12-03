@@ -42,14 +42,14 @@ Ninguna fase se cierra sin completar su **gate de documentación**.
 
 | Fase | Código | Despliegue / evidencia |
 |---|---|---|
-| F0 Preparación GCP | listo | pendiente de ejecutar `infra/00_setup.sh` |
-| F1 `etl-extract` + login | listo | pendiente de desplegar y probar `curl` |
-| F2 Modelo BigQuery | listo (`bd-bq/`) | pendiente de ejecutar en GCP |
-| F3 ETL `etl-mart` | listo (`etl/`) | pendiente de ejecutar en GCP |
-| F4 Job + Scheduler | listo (`infra/`) | pendiente de desplegar |
-| F5 BI backend BigQuery | listo | pendiente de configurar Dokploy y `verify:bq` |
-| F6 Disparo manual | listo | pendiente de probar en Dokploy |
-| F7 Integración y limpieza | parcial | `db-mart-init` retirado; falta validación final |
+| F0 Preparación GCP | completado | IAM, datasets, SAs y secreto |
+| F1 `etl-extract` + login | completado | `curl` 200 + NDJSON |
+| F2 Modelo BigQuery | completado | 8 tablas + 5 vistas |
+| F3 ETL `etl-mart` | completado | `ETL_RUNS=OK`, 36+36 filas, validaciones 0 |
+| F4 Job + Scheduler | completado | job `etl-mart`, cron `etl-mart-diario` |
+| F5 BI backend BigQuery | código verificado | `verify:bq` OK; falta redeploy en Dokploy |
+| F6 Disparo manual | código listo | pendiente de probar en Dokploy |
+| F7 Integración y limpieza | parcial | `db-mart-init` retirado; falta dashboard final |
 
 > El código y la documentación están implementados. Las fases se marcan como completadas cuando se ejecuten en GCP/Dokploy y se adjunten evidencias.
 

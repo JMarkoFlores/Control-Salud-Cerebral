@@ -28,20 +28,21 @@ bq --location="$LOCATION" mk --dataset "$PROJECT_ID:bi"
 
 | SA | Rol |
 |---|---|
-| `etl-runner` | `bigquery.dataEditor` en `mart_stg` y `prevencion_cognitiva_mart`; `bigquery.jobUser`; `secretmanager.secretAccessor` |
+| `etl-runner` | `bigquery.dataEditor` en `mart_stg`, `prevencion_cognitiva_mart` y `bi`; `bigquery.jobUser`; `secretmanager.secretAccessor` |
 | `bi-reader` | `bigquery.dataViewer` en `bi`; `bigquery.jobUser`; vistas autorizadas |
 | `etl-trigger` | `run.developer`; `bigquery.dataViewer` en `prevencion_cognitiva_mart`; `bigquery.jobUser` |
 | `scheduler-invoker` | `run.invoker` sobre `etl-mart` |
 
 El script `infra/00_setup.sh` crea datasets, SAs y permisos base.
 
-> **Estado de ejecución (2026-12-02, proyecto `inteligenciadenegocios-516004`):**
+> **Estado de ejecución (2026-12-03, proyecto `inteligenciadenegocios-516004`):**
 > datasets y SAs creados; roles de proyecto aplicados; dataset IAM verificado
-> (`etl-runner` WRITER en `mart_stg` y `prevencion_cognitiva_mart`,
+> (`etl-runner` WRITER en `mart_stg`, `prevencion_cognitiva_mart` y `bi`,
 > `etl-trigger` READER en el mart, `bi-reader` READER en `bi`);
 > `extract-api-token` creado y `etl-runner` con `secretmanager.secretAccessor`.
-> Pendiente: autorizar las 5 vistas después de la primera ejecución de `etl-mart`
-> (el dataset `bi` aún está vacío).
+> `etl-mart` ejecutado correctamente (`ETL_RUNS=OK`, 36 hábitos y 36 controles),
+> 5 vistas creadas y autorizadas; `bi-reader` consulta `bi.v_Indicadores` y no
+> puede leer `DIM_PERSONA`. Pendiente: redesplegar el dashboard en Dokploy.
 >
 > **Nota:** `bq add-iam-policy-binding` requiere allowlisting en este proyecto.
 > `00_setup.sh` usa `bq update` sobre el JSON del dataset para asignar IAM de dataset,
