@@ -35,6 +35,18 @@ bq --location="$LOCATION" mk --dataset "$PROJECT_ID:bi"
 
 El script `infra/00_setup.sh` crea datasets, SAs y permisos base.
 
+> **Estado de ejecución (2026-12-02, proyecto `inteligenciadenegocios-516004`):**
+> datasets y SAs creados; roles de proyecto aplicados; dataset IAM verificado
+> (`etl-runner` WRITER en `mart_stg` y `prevencion_cognitiva_mart`,
+> `etl-trigger` READER en el mart, `bi-reader` READER en `bi`);
+> `extract-api-token` creado y `etl-runner` con `secretmanager.secretAccessor`.
+> Pendiente: autorizar las 5 vistas después de la primera ejecución de `etl-mart`
+> (el dataset `bi` aún está vacío).
+>
+> **Nota:** `bq add-iam-policy-binding` requiere allowlisting en este proyecto.
+> `00_setup.sh` usa `bq update` sobre el JSON del dataset para asignar IAM de dataset,
+> que es idempotente y no depende de esa feature.
+
 ## 4. Secreto del token
 
 ```bash
