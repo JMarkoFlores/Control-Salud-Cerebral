@@ -1,14 +1,14 @@
 # `bd-bq` — SQL del Data Mart en BigQuery
 
 > **Propósito:** scripts GoogleSQL que reemplazan a `bd-dim-sql`.
-> **Orden:** ejecutar `00` → `05` desde el job `etl-mart`.
+> **Orden:** `00_setup.sh` crea los datasets (`00_datasets.sql`). El job `etl-mart` ejecuta `01` → `05`.
 > **Última actualización:** 2026-12-02.
 
 ## Archivos
 
 | Archivo | Contenido |
 |---|---|
-| `00_datasets.sql` | Crea `mart_stg`, `prevencion_cognitiva_mart`, `bi` |
+| `00_datasets.sql` | Crea `mart_stg`, `prevencion_cognitiva_mart`, `bi` (solo infraestructura; el job inicia en `01`) |
 | `01_DDL.sql` | 6 dimensiones, 2 hechos, `ETL_RUNS`, `VALIDACIONES` |
 | `02_Dimensiones.sql` | `MERGE` de dimensiones |
 | `03_Hechos.sql` | Reemplazo de hechos |

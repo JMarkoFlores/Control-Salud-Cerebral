@@ -11,7 +11,8 @@ async function main(): Promise<void> {
 
   console.log(`[etl-mart] inicio run=${runId} proyecto=${config.projectId} ubicación=${config.location}`);
 
-  await runSqlFile('00_datasets.sql', runId);
+  // Los datasets son infraestructura y los crea infra/00_setup.sh.
+  // El job no debe ejecutar CREATE SCHEMA: requiere bigquery.datasets.create.
   await runSqlFile('01_DDL.sql', runId);
   await startRun(runId);
 
