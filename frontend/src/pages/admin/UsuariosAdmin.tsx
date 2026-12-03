@@ -56,6 +56,7 @@ export const UsuariosAdmin: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Filtros
   const [search, setSearch] = useState('');
@@ -167,6 +168,7 @@ export const UsuariosAdmin: React.FC = () => {
 
   // Abrir Modal Crear
   const handleOpenCrear = () => {
+    setModalError(null);
     setFormCrear({
       rol: 'TITULAR',
       nombres: '',
@@ -191,6 +193,7 @@ export const UsuariosAdmin: React.FC = () => {
 
   // Abrir Modal Editar
   const handleOpenEditar = async (u: UsuarioItem) => {
+    setModalError(null);
     setUsuarioSeleccionado(u);
     let metas = {
       meta_actividad_minutos: 150,
@@ -241,15 +244,20 @@ export const UsuariosAdmin: React.FC = () => {
   // Submit Crear
   const handleSubmitCrear = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
     try {
       setSubmitting(true);
 
       if (!formCrear.nombres.trim() || !formCrear.apellidos.trim()) {
-        mostrarMensaje('error', 'Nombres y apellidos son requeridos.');
+        setModalError('Nombres y apellidos son requeridos.');
         return;
       }
       if (!formCrear.correo_acceso.trim() || !formCrear.password) {
-        mostrarMensaje('error', 'El correo y la contraseña son obligatorios.');
+        setModalError('El correo y la contraseña son obligatorios.');
+        return;
+      }
+      if (formCrear.password.length < 8 || !/[A-Za-z]/.test(formCrear.password) || !/\d/.test(formCrear.password)) {
+        setModalError('La contraseña debe tener al menos 8 caracteres, con al menos una letra y un número.');
         return;
       }
 
@@ -284,7 +292,7 @@ export const UsuariosAdmin: React.FC = () => {
       }
     } catch (err: any) {
       const msg = err.response?.data?.error?.message || 'Error al crear usuario.';
-      mostrarMensaje('error', msg);
+      setModalError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -294,18 +302,24 @@ export const UsuariosAdmin: React.FC = () => {
   const handleSubmitEditar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!usuarioSeleccionado) return;
+    setModalError(null);
+
+    if (formEditar.password && (formEditar.password.length < 8 || !/[A-Za-z]/.test(formEditar.password) || !/\d/.test(formEditar.password))) {
+      setModalError('La nueva contraseña debe tener al menos 8 caracteres, con al menos una letra y un número.');
+      return;
+    }
 
     try {
       setSubmitting(true);
       const res = await api.put(`/admin/usuarios/${usuarioSeleccionado.persona_id}`, formEditar);
       if (res.data.success) {
-        mostrarMensaje('success', 'Usuario actualizado correctamente.');
+        mostrarMensaje('success', formEditar.password ? 'Usuario y contraseña actualizados correctamente.' : 'Usuario actualizado correctamente.');
         setShowModalEditar(false);
         cargarDatos();
       }
     } catch (err: any) {
       const msg = err.response?.data?.error?.message || 'Error al actualizar usuario.';
-      mostrarMensaje('error', msg);
+      setModalError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -885,6 +899,13 @@ export const UsuariosAdmin: React.FC = () => {
               )}
 
               {/* Acciones Modal */}
+              {modalError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{modalError}</span>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-health-border">
                 <button
                   type="button"
@@ -1023,11 +1044,14 @@ export const UsuariosAdmin: React.FC = () => {
                   </label>
                   <input
                     type="password"
-                    placeholder="Ingresa nueva contraseña si deseas cambiarla"
+                    placeholder="Mínimo 8 caracteres, letras y números"
                     value={formEditar.password}
                     onChange={(e) => setFormEditar({ ...formEditar, password: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-health-petroleo"
                   />
+                  <span className="text-[10px] text-slate-400 block mt-1">
+                    Si deseas cambiarla, debe tener al menos 8 caracteres, una letra y un número.
+                  </span>
                 </div>
               </div>
 
@@ -1062,7 +1086,7 @@ export const UsuariosAdmin: React.FC = () => {
                           type="number"
                           min="30"
                           max="1200"
-                          step="10"
+                          step="1"
                           value={formEditar.meta_actividad_minutos}
                           onChange={(e) => setFormEditar({ ...formEditar, meta_actividad_minutos: parseInt(e.target.value, 10) || 0 })}
                           className="w-full p-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-health-petroleo bg-white"
@@ -1197,6 +1221,13 @@ export const UsuariosAdmin: React.FC = () => {
               )}
 
               {/* Acciones */}
+              {modalError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{modalError}</span>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-health-border">
                 <button
                   type="button"
