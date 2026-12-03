@@ -1,101 +1,161 @@
 -- =============================================================================
--- G1 | BIGQUERY 04. VISTAS DE INDICADORES
+-- G1 | BIGQUERY 04. VISTAS DE INDICADORES PARA DASHBOARD BI
+-- Construidas exclusivamente desde los 3 FACT_* (solo semanas/meses con registros).
 -- Se conservan los nombres y columnas que consume dashboard-bi.
 -- =============================================================================
 
 CREATE OR REPLACE VIEW `{{PROJECT_ID}}.{{BI}}.v_IndicadoresSemanales` AS
-WITH Datos AS (
-  SELECT p.key_persona, p.sexo, p.estado AS estado_persona,
-         p.fecha_nacimiento,
+WITH SemanalBase AS (
+  -- CAF: Actividad física agregada por persona y semana (solo registros válidos)
+  SELECT p.key_persona, p.sexo, p.estado AS estado_persona, p.fecha_nacimiento,
          u.key_ubicacion, u.pais, u.departamento, u.provincia, u.ciudad, u.distrito,
-         t.id_tiempo AS periodo,
-         DATE_ADD(t.id_tiempo, INTERVAL 6 DAY) AS fin_periodo,
-         t.anio, t.semana,
-         CASE
-           WHEN DATE_ADD(t.id_tiempo, INTERVAL 6 DAY) < f.fecha_corte
-             THEN DATE_ADD(t.id_tiempo, INTERVAL 6 DAY)
-           ELSE f.fecha_corte
-         END AS fecha_edad,
-         IF(s.id_tipo_seguimiento = 'ACTIVIDAD_FISICA', 'CAF', 'CCS') AS codigo_indicador,
-         s.tipo_seguimiento, s.unidad_medida,
-         m.id_meta, m.version_meta, m.origen_meta,
-         f.minutos_realizados, f.meta_minutos_semanal,
-         f.dias_con_contacto, f.meta_dias_semanal,
-         IFNULL(f.minutos_realizados, f.dias_con_contacto) AS numerador,
-         IFNULL(f.meta_minutos_semanal, f.meta_dias_semanal) AS denominador,
-         f.estado_datos, f.fecha_corte
-  FROM `{{PROJECT_ID}}.{{MART}}.FACT_HABITOS_SEMANALES` AS f
+         DATE_TRUNC(t.id_tiempo, ISOWEEK) AS periodo,
+         'CAF' AS codigo_indicador,
+         'Actividad física' AS tipo_seguimiento,
+         'MINUTOS' AS unidad_medida,
+         ARRAY_AGG(m.id_meta ORDER BY f.fecha_hora_registro DESC, f.id_sesion DESC LIMIT 1)[SAFE_OFFSET(0)] AS id_meta,
+         SUM(f.duracion_minutos) AS minutos_realizados,
+         ARRAY_AGG(
+           f.meta_minutos_semanal
+           ORDER BY IF(f.meta_minutos_semanal IS NULL, 1, 0), f.fecha_hora_registro DESC, f.id_sesion DESC
+           LIMIT 1
+         )[SAFE_OFFSET(0)] AS meta_minutos_semanal,
+         CAST(NULL AS INT64) AS dias_con_contacto,
+         CAST(NULL AS INT64) AS meta_dias_semanal,
+         MAX(f.fecha_corte) AS fecha_corte
+  FROM `{{PROJECT_ID}}.{{MART}}.FACT_SECCION_FISICA` AS f
   JOIN `{{PROJECT_ID}}.{{MART}}.DIM_PERSONA` AS p
     ON p.key_persona = f.key_persona
   JOIN `{{PROJECT_ID}}.{{MART}}.DIM_TIEMPO` AS t
     ON t.key_tiempo = f.key_tiempo
   JOIN `{{PROJECT_ID}}.{{MART}}.DIM_UBICACION` AS u
     ON u.key_ubicacion = f.key_ubicacion
-  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_TIPO_SEGUIMIENTO` AS s
-    ON s.key_tipo_seguimiento = f.key_tipo_seguimiento
   JOIN `{{PROJECT_ID}}.{{MART}}.DIM_META` AS m
     ON m.key_meta = f.key_meta
+  WHERE f.estado_registro = 'VALIDO'
+  GROUP BY p.key_persona, p.sexo, p.estado, p.fecha_nacimiento,
+           u.key_ubicacion, u.pais, u.departamento, u.provincia, u.ciudad, u.distrito,
+           DATE_TRUNC(t.id_tiempo, ISOWEEK)
+
+  UNION ALL
+
+  -- CCS: Contacto social agregado por persona y semana (solo registros válidos)
+  SELECT p.key_persona, p.sexo, p.estado AS estado_persona, p.fecha_nacimiento,
+         u.key_ubicacion, u.pais, u.departamento, u.provincia, u.ciudad, u.distrito,
+         DATE_TRUNC(t.id_tiempo, ISOWEEK) AS periodo,
+         'CCS' AS codigo_indicador,
+         'Contacto social' AS tipo_seguimiento,
+         'DIAS' AS unidad_medida,
+         ARRAY_AGG(m.id_meta ORDER BY f.fecha_hora_registro DESC, f.id_contacto DESC LIMIT 1)[SAFE_OFFSET(0)] AS id_meta,
+         CAST(NULL AS INT64) AS minutos_realizados,
+         CAST(NULL AS INT64) AS meta_minutos_semanal,
+         SUM(f.dia_aportado) AS dias_con_contacto,
+         ARRAY_AGG(
+           f.meta_dias_semanal
+           ORDER BY IF(f.meta_dias_semanal IS NULL, 1, 0), f.fecha_hora_registro DESC, f.id_contacto DESC
+           LIMIT 1
+         )[SAFE_OFFSET(0)] AS meta_dias_semanal,
+         MAX(f.fecha_corte) AS fecha_corte
+  FROM `{{PROJECT_ID}}.{{MART}}.FACT_CONTROL_SOCIAL` AS f
+  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_PERSONA` AS p
+    ON p.key_persona = f.key_persona
+  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_TIEMPO` AS t
+    ON t.key_tiempo = f.key_tiempo
+  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_UBICACION` AS u
+    ON u.key_ubicacion = f.key_ubicacion
+  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_META` AS m
+    ON m.key_meta = f.key_meta
+  WHERE f.estado_registro = 'VALIDO'
+  GROUP BY p.key_persona, p.sexo, p.estado, p.fecha_nacimiento,
+           u.key_ubicacion, u.pais, u.departamento, u.provincia, u.ciudad, u.distrito,
+           DATE_TRUNC(t.id_tiempo, ISOWEEK)
 ),
 Calculos AS (
   SELECT d.*,
-         DATE_DIFF(d.fecha_edad, d.fecha_nacimiento, YEAR) AS edad,
-         IF(d.estado_datos IN ('CONFIRMADO', 'EN_CURSO'),
-            SAFE_DIVIDE(100.0 * d.numerador, NULLIF(d.denominador, 0)),
-            NULL) AS porcentaje_calculado
-  FROM Datos AS d
+         DATE_ADD(d.periodo, INTERVAL 6 DAY) AS fin_periodo,
+         EXTRACT(YEAR FROM d.periodo) AS anio,
+         EXTRACT(ISOWEEK FROM d.periodo) AS semana,
+         IFNULL(d.minutos_realizados, d.dias_con_contacto) AS numerador,
+         IFNULL(d.meta_minutos_semanal, d.meta_dias_semanal) AS denominador,
+         DATE_DIFF(
+           IF(DATE_ADD(d.periodo, INTERVAL 6 DAY) < d.fecha_corte, DATE_ADD(d.periodo, INTERVAL 6 DAY), d.fecha_corte),
+           d.fecha_nacimiento,
+           YEAR
+         ) AS edad
+  FROM SemanalBase AS d
+),
+Evaluado AS (
+  SELECT c.*,
+         IF(
+           c.denominador IS NOT NULL,
+           SAFE_DIVIDE(100.0 * c.numerador, NULLIF(c.denominador, 0)),
+           NULL
+         ) AS porcentaje_calculado
+  FROM Calculos AS c
 )
-SELECT c.key_persona, c.sexo, c.estado_persona,
-       c.key_ubicacion, c.pais, c.departamento, c.provincia, c.ciudad, c.distrito,
-       c.periodo, c.fin_periodo, c.anio, c.semana, c.edad,
+SELECT e.key_persona, e.sexo, e.estado_persona,
+       e.key_ubicacion, e.pais, e.departamento, e.provincia, e.ciudad, e.distrito,
+       e.periodo, e.fin_periodo, e.anio, e.semana, e.edad,
        CASE
-         WHEN c.edad BETWEEN 30 AND 39 THEN '30-39'
-         WHEN c.edad BETWEEN 40 AND 49 THEN '40-49'
-         WHEN c.edad BETWEEN 50 AND 59 THEN '50-59'
-         WHEN c.edad BETWEEN 60 AND 65 THEN '60-65'
+         WHEN e.edad BETWEEN 30 AND 39 THEN '30-39'
+         WHEN e.edad BETWEEN 40 AND 49 THEN '40-49'
+         WHEN e.edad BETWEEN 50 AND 59 THEN '50-59'
+         WHEN e.edad BETWEEN 60 AND 65 THEN '60-65'
          ELSE 'FUERA_RANGO'
        END AS grupo_edad,
-       IF(c.edad BETWEEN 30 AND 65, 1, 0) AS en_rango_edad,
-       c.codigo_indicador, c.tipo_seguimiento, c.unidad_medida,
-       c.id_meta, c.version_meta, c.origen_meta,
-       c.minutos_realizados, c.meta_minutos_semanal, c.dias_con_contacto, c.meta_dias_semanal,
-       c.numerador, c.denominador,
-       ROUND(c.porcentaje_calculado, 2) AS porcentaje,
-       c.estado_datos,
+       IF(e.edad BETWEEN 30 AND 65, 1, 0) AS en_rango_edad,
+       e.codigo_indicador, e.tipo_seguimiento, e.unidad_medida,
+       e.id_meta,
+       CAST(NULL AS INT64) AS version_meta,
+       CAST(NULL AS STRING) AS origen_meta,
+       e.minutos_realizados, e.meta_minutos_semanal,
+       e.dias_con_contacto, e.meta_dias_semanal,
+       e.numerador, e.denominador,
+       ROUND(e.porcentaje_calculado, 2) AS porcentaje,
+       IF(e.denominador IS NULL, 'SIN_META', IF(e.fin_periodo >= e.fecha_corte, 'EN_CURSO', 'CONFIRMADO')) AS estado_datos,
        CASE
-         WHEN c.denominador IS NULL THEN 'SIN_META'
-         WHEN c.porcentaje_calculado IS NULL THEN 'DATOS_PENDIENTES'
-         WHEN c.codigo_indicador = 'CAF' THEN
+         WHEN e.denominador IS NULL THEN 'SIN_META'
+         WHEN e.codigo_indicador = 'CAF' THEN
            CASE
-             WHEN c.porcentaje_calculado >= 100 THEN 'OPTIMO'
-             WHEN c.porcentaje_calculado >= 70 THEN 'BUENO'
-             WHEN c.porcentaje_calculado >= 50 THEN 'REGULAR'
+             WHEN e.porcentaje_calculado >= 100 THEN 'OPTIMO'
+             WHEN e.porcentaje_calculado >= 70 THEN 'BUENO'
+             WHEN e.porcentaje_calculado >= 50 THEN 'REGULAR'
              ELSE 'MALO'
            END
-         WHEN c.porcentaje_calculado >= 100 THEN 'BUENO'
-         WHEN c.porcentaje_calculado > 0 THEN 'REGULAR'
+         WHEN e.porcentaje_calculado >= 100 THEN 'BUENO'
+         WHEN e.porcentaje_calculado > 0 THEN 'REGULAR'
          ELSE 'MALO'
        END AS estado_indicador,
-       IF(c.porcentaje_calculado IS NOT NULL, 1, 0) AS es_evaluable,
-       IF(c.fin_periodo < c.fecha_corte, 1, 0) AS periodo_cerrado,
-       c.fecha_corte
-FROM Calculos AS c;
+       IF(e.porcentaje_calculado IS NOT NULL, 1, 0) AS es_evaluable,
+       IF(e.fin_periodo < e.fecha_corte, 1, 0) AS periodo_cerrado,
+       e.fecha_corte
+FROM Evaluado AS e;
 
 CREATE OR REPLACE VIEW `{{PROJECT_ID}}.{{BI}}.v_ControlesDetalle` AS
 WITH Datos AS (
+  -- Una fila por persona, mes y factor (priorizando el resultado de referencia o el más reciente del mes).
   SELECT p.key_persona, p.sexo, p.estado AS estado_persona,
          p.fecha_nacimiento,
          u.key_ubicacion, u.pais, u.departamento, u.provincia, u.ciudad, u.distrito,
-         t.id_tiempo AS periodo,
+         DATE_TRUNC(t.id_tiempo, MONTH) AS periodo,
          LAST_DAY(t.id_tiempo) AS fin_periodo,
          t.anio, t.trimestre, t.mes,
-         CASE
-           WHEN LAST_DAY(t.id_tiempo) < f.fecha_corte THEN LAST_DAY(t.id_tiempo)
-           ELSE f.fecha_corte
-         END AS fecha_edad,
-         s.id_tipo_seguimiento, s.tipo_control,
-         o.origen_resultado, o.estado_validacion, o.resultado_referencia,
+         IF(LAST_DAY(t.id_tiempo) < f.fecha_corte, LAST_DAY(t.id_tiempo), f.fecha_corte) AS fecha_edad,
+         CASE ccm.tipo_control
+           WHEN 'Presión arterial' THEN 'PRESION_ARTERIAL'
+           WHEN 'Glucosa' THEN 'GLUCOSA'
+           WHEN 'Colesterol LDL' THEN 'COLESTEROL_LDL'
+           WHEN 'IMC' THEN 'IMC'
+         END AS id_tipo_seguimiento,
+         ccm.tipo_control,
+         ccm.origen_resultado,
+         ccm.estado_validacion,
+         IF(f.es_referencia, 1, 0) AS resultado_referencia,
          m.id_meta, m.criterio_meta, m.unidad,
-         f.factores_dentro_meta, f.factores_previstos, f.estado_datos, f.fecha_corte
+         IF(f.estado_datos = 'DENTRO_META', 1, 0) AS factores_dentro_meta,
+         IF(f.estado_datos IN ('DENTRO_META', 'FUERA_META'), 1, 0) AS factores_previstos,
+         IF(f.estado_datos = 'PENDIENTE_VALIDACION', 'PENDIENTE', f.estado_datos) AS estado_datos,
+         f.fecha_corte
   FROM `{{PROJECT_ID}}.{{MART}}.FACT_CONTROLES_CARDIOMETABOLICOS_MENSUALES` AS f
   JOIN `{{PROJECT_ID}}.{{MART}}.DIM_PERSONA` AS p
     ON p.key_persona = f.key_persona
@@ -103,12 +163,14 @@ WITH Datos AS (
     ON t.key_tiempo = f.key_tiempo
   JOIN `{{PROJECT_ID}}.{{MART}}.DIM_UBICACION` AS u
     ON u.key_ubicacion = f.key_ubicacion
-  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_TIPO_SEGUIMIENTO` AS s
-    ON s.key_tipo_seguimiento = f.key_tipo_seguimiento
-  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_ORIGEN_RESULTADO` AS o
-    ON o.key_origen_resultado = f.key_origen_resultado
+  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_CONTROL_CARDIOMETABOLICO` AS ccm
+    ON ccm.key_control_cardiometabolico = f.key_control_cardiometabolico
   JOIN `{{PROJECT_ID}}.{{MART}}.DIM_META` AS m
     ON m.key_meta = f.key_meta
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY f.key_persona, DATE_TRUNC(t.id_tiempo, MONTH), ccm.tipo_control
+    ORDER BY f.es_referencia DESC, f.fecha_medicion DESC, f.id_resultado DESC
+  ) = 1
 ),
 CalculoEdad AS (
   SELECT d.*,
@@ -141,9 +203,9 @@ WITH Mensual AS (
          SUM(CAST(factores_dentro_meta AS INT64)) AS numerador,
          SUM(CAST(factores_previstos AS INT64)) AS denominador,
          SUM(IF(estado_datos IN ('DENTRO_META', 'FUERA_META'), 1, 0)) AS factores_evaluados,
-         SUM(IF(estado_datos IN ('PENDIENTE', 'META_INCOMPLETA'), 1, 0)) AS factores_pendientes,
-         SUM(IF(estado_datos IN ('SIN_META', 'NO_VIGENTE', 'NO_PROGRAMADO'), 1, 0)) AS factores_sin_seguimiento,
-         SUM(IF(estado_datos = 'NO_PROGRAMADO', 1, 0)) AS factores_no_programados
+         SUM(IF(estado_datos = 'PENDIENTE', 1, 0)) AS factores_pendientes,
+         SUM(IF(estado_datos = 'SIN_META', 1, 0)) AS factores_sin_seguimiento,
+         0 AS factores_no_programados
   FROM `{{PROJECT_ID}}.{{BI}}.v_ControlesDetalle`
   GROUP BY key_persona, sexo, estado_persona,
            key_ubicacion, pais, departamento, provincia, ciudad, distrito,
@@ -164,14 +226,12 @@ SELECT c.key_persona, c.sexo, c.estado_persona,
        'FCM' AS codigo_indicador, 'FACTORES' AS unidad_medida,
        IF(c.factores_evaluados > 0, ROUND(c.porcentaje_calculado, 2), NULL) AS porcentaje,
        CASE
-         WHEN c.denominador = 0 THEN
-           CASE WHEN c.factores_no_programados = 4 THEN 'NO_PROGRAMADO' ELSE 'SIN_META' END
+         WHEN c.denominador = 0 THEN IF(c.factores_pendientes > 0, 'PENDIENTE', 'SIN_META')
          WHEN c.factores_pendientes > 0 THEN 'PENDIENTE'
          ELSE 'CONFIRMADO'
        END AS estado_datos,
        CASE
-         WHEN c.denominador = 0 THEN
-           CASE WHEN c.factores_no_programados = 4 THEN 'NO_PROGRAMADO' ELSE 'SIN_META' END
+         WHEN c.denominador = 0 THEN IF(c.factores_pendientes > 0, 'DATOS_PENDIENTES', 'SIN_META')
          WHEN c.factores_pendientes > 0 OR c.factores_evaluados = 0 THEN 'DATOS_PENDIENTES'
          WHEN c.porcentaje_calculado = 100 THEN 'BUENO'
          WHEN c.porcentaje_calculado > 0 THEN 'REGULAR'

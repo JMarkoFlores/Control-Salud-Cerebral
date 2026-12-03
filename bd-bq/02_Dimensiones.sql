@@ -1,12 +1,13 @@
 -- =============================================================================
--- G1 | BIGQUERY 02. CARGA DE DIMENSIONES (MERGE)
+-- G1 | BIGQUERY 02. CARGA DE DIMENSIONES (7 DIMENSIONES)
 -- Se ejecuta después de cargar mart_stg desde etl-extract.
 -- =============================================================================
 
-DECLARE fecha_corte DATE DEFAULT CURRENT_DATE('America/Lima');
+DECLARE hoy DATE DEFAULT CURRENT_DATE('America/Lima');
 DECLARE desde DATE;
+DECLARE hasta DATE;
 
--- D1. PERSONA -----------------------------------------------------------------
+-- D1. DIM_PERSONA -------------------------------------------------------------
 -- Las personas nuevas reciben una KEY secuencial estable. Las existentes la conservan.
 CREATE TEMP TABLE nuevas_personas AS
 SELECT s.*,
@@ -16,10 +17,18 @@ FROM (
   SELECT p.persona_id AS id_persona,
          IF(p.activo, 'ACTIVO', 'INACTIVO') AS estado,
          CASE
-           WHEN DATE_DIFF(fecha_corte, p.fecha_nacimiento, YEAR) BETWEEN 30 AND 39 THEN '30-39'
-           WHEN DATE_DIFF(fecha_corte, p.fecha_nacimiento, YEAR) BETWEEN 40 AND 49 THEN '40-49'
-           WHEN DATE_DIFF(fecha_corte, p.fecha_nacimiento, YEAR) BETWEEN 50 AND 59 THEN '50-59'
-           WHEN DATE_DIFF(fecha_corte, p.fecha_nacimiento, YEAR) BETWEEN 60 AND 65 THEN '60-65'
+           WHEN DATE_DIFF(hoy, p.fecha_nacimiento, YEAR)
+                - IF(DATE_ADD(p.fecha_nacimiento, INTERVAL DATE_DIFF(hoy, p.fecha_nacimiento, YEAR) YEAR) > hoy, 1, 0)
+                BETWEEN 30 AND 39 THEN '30-39'
+           WHEN DATE_DIFF(hoy, p.fecha_nacimiento, YEAR)
+                - IF(DATE_ADD(p.fecha_nacimiento, INTERVAL DATE_DIFF(hoy, p.fecha_nacimiento, YEAR) YEAR) > hoy, 1, 0)
+                BETWEEN 40 AND 49 THEN '40-49'
+           WHEN DATE_DIFF(hoy, p.fecha_nacimiento, YEAR)
+                - IF(DATE_ADD(p.fecha_nacimiento, INTERVAL DATE_DIFF(hoy, p.fecha_nacimiento, YEAR) YEAR) > hoy, 1, 0)
+                BETWEEN 50 AND 59 THEN '50-59'
+           WHEN DATE_DIFF(hoy, p.fecha_nacimiento, YEAR)
+                - IF(DATE_ADD(p.fecha_nacimiento, INTERVAL DATE_DIFF(hoy, p.fecha_nacimiento, YEAR) YEAR) > hoy, 1, 0)
+                BETWEEN 60 AND 65 THEN '60-65'
            ELSE 'FUERA_RANGO'
          END AS grupo_edad,
          p.fecha_nacimiento,
@@ -38,10 +47,18 @@ FROM (
   SELECT p.persona_id AS id_persona,
          IF(p.activo, 'ACTIVO', 'INACTIVO') AS estado,
          CASE
-           WHEN DATE_DIFF(fecha_corte, p.fecha_nacimiento, YEAR) BETWEEN 30 AND 39 THEN '30-39'
-           WHEN DATE_DIFF(fecha_corte, p.fecha_nacimiento, YEAR) BETWEEN 40 AND 49 THEN '40-49'
-           WHEN DATE_DIFF(fecha_corte, p.fecha_nacimiento, YEAR) BETWEEN 50 AND 59 THEN '50-59'
-           WHEN DATE_DIFF(fecha_corte, p.fecha_nacimiento, YEAR) BETWEEN 60 AND 65 THEN '60-65'
+           WHEN DATE_DIFF(hoy, p.fecha_nacimiento, YEAR)
+                - IF(DATE_ADD(p.fecha_nacimiento, INTERVAL DATE_DIFF(hoy, p.fecha_nacimiento, YEAR) YEAR) > hoy, 1, 0)
+                BETWEEN 30 AND 39 THEN '30-39'
+           WHEN DATE_DIFF(hoy, p.fecha_nacimiento, YEAR)
+                - IF(DATE_ADD(p.fecha_nacimiento, INTERVAL DATE_DIFF(hoy, p.fecha_nacimiento, YEAR) YEAR) > hoy, 1, 0)
+                BETWEEN 40 AND 49 THEN '40-49'
+           WHEN DATE_DIFF(hoy, p.fecha_nacimiento, YEAR)
+                - IF(DATE_ADD(p.fecha_nacimiento, INTERVAL DATE_DIFF(hoy, p.fecha_nacimiento, YEAR) YEAR) > hoy, 1, 0)
+                BETWEEN 50 AND 59 THEN '50-59'
+           WHEN DATE_DIFF(hoy, p.fecha_nacimiento, YEAR)
+                - IF(DATE_ADD(p.fecha_nacimiento, INTERVAL DATE_DIFF(hoy, p.fecha_nacimiento, YEAR) YEAR) > hoy, 1, 0)
+                BETWEEN 60 AND 65 THEN '60-65'
            ELSE 'FUERA_RANGO'
          END AS grupo_edad,
          p.fecha_nacimiento,
@@ -68,30 +85,33 @@ WHEN NOT MATCHED THEN
   INSERT (key_persona, estado, grupo_edad, fecha_nacimiento, fecha_alta, sexo, nombres, id_persona)
   VALUES (S.key_persona, S.estado, S.grupo_edad, S.fecha_nacimiento, S.fecha_alta, S.sexo, S.nombres, S.id_persona);
 
--- D2. TIEMPO ------------------------------------------------------------------
-CREATE TEMP TABLE inicio AS
-SELECT persona_id, MIN(fecha) AS inicio_seguimiento
+-- D2. DIM_TIEMPO --------------------------------------------------------------
+-- Cubre desde el inicio más antiguo hasta el máximo entre hoy y los registros del OLTP.
+CREATE TEMP TABLE rango_fechas AS
+SELECT MIN(fecha) AS inicio_seguimiento,
+       MAX(fecha) AS fin_seguimiento
 FROM (
-  SELECT persona_id, DATE(fecha_alta) AS fecha FROM `{{PROJECT_ID}}.{{STG}}.persona`
-  UNION ALL SELECT persona_id, inicio_semana FROM `{{PROJECT_ID}}.{{STG}}.meta_semanal`
-  UNION ALL SELECT persona_id, DATE(fecha_hora) FROM `{{PROJECT_ID}}.{{STG}}.sesion_fisica`
-  UNION ALL SELECT persona_id, DATE(fecha_hora) FROM `{{PROJECT_ID}}.{{STG}}.contacto_social`
-  UNION ALL SELECT persona_id, fecha FROM `{{PROJECT_ID}}.{{STG}}.confirmacion_diaria`
-  UNION ALL SELECT persona_id, mes_periodo FROM `{{PROJECT_ID}}.{{STG}}.control_programado`
-  UNION ALL SELECT persona_id, DATE(fecha_medicion) FROM `{{PROJECT_ID}}.{{STG}}.resultado_control`
-)
-GROUP BY persona_id;
+  SELECT DATE(fecha_alta) AS fecha FROM `{{PROJECT_ID}}.{{STG}}.persona`
+  UNION ALL SELECT inicio_semana FROM `{{PROJECT_ID}}.{{STG}}.meta_semanal`
+  UNION ALL SELECT DATE(fecha_hora) FROM `{{PROJECT_ID}}.{{STG}}.sesion_fisica`
+  UNION ALL SELECT DATE(fecha_hora) FROM `{{PROJECT_ID}}.{{STG}}.contacto_social`
+  UNION ALL SELECT fecha FROM `{{PROJECT_ID}}.{{STG}}.confirmacion_diaria`
+  UNION ALL SELECT mes_periodo FROM `{{PROJECT_ID}}.{{STG}}.control_programado`
+  UNION ALL SELECT DATE(fecha_medicion) FROM `{{PROJECT_ID}}.{{STG}}.resultado_control`
+);
 
 SET desde = (
-  SELECT DATE_TRUNC(IFNULL(MIN(inicio_seguimiento), fecha_corte), MONTH)
-  FROM inicio
-  WHERE inicio_seguimiento <= fecha_corte
+  SELECT DATE_TRUNC(DATE_TRUNC(IFNULL(MIN(inicio_seguimiento), hoy), MONTH), ISOWEEK)
+  FROM rango_fechas
 );
-SET desde = DATE_TRUNC(IFNULL(desde, fecha_corte), ISOWEEK);
+SET hasta = (
+  SELECT GREATEST(hoy, IFNULL(MAX(fin_seguimiento), hoy))
+  FROM rango_fechas
+);
 
 CREATE TEMP TABLE calendario AS
 SELECT fecha
-FROM UNNEST(GENERATE_DATE_ARRAY(desde, fecha_corte)) AS fecha;
+FROM UNNEST(GENERATE_DATE_ARRAY(desde, hasta)) AS fecha;
 
 MERGE `{{PROJECT_ID}}.{{MART}}.DIM_TIEMPO` AS T
 USING (
@@ -123,7 +143,7 @@ WHEN NOT MATCHED THEN
   INSERT (key_tiempo, anio, trimestre, mes, semana, dia, dia_semana, id_tiempo)
   VALUES (S.key_tiempo, S.anio, S.trimestre, S.mes, S.semana, S.dia, S.dia_semana, S.id_tiempo);
 
--- D3. UBICACION ---------------------------------------------------------------
+-- D3. DIM_UBICACION -----------------------------------------------------------
 MERGE `{{PROJECT_ID}}.{{MART}}.DIM_UBICACION` AS T
 USING (
   SELECT ubicacion_id AS key_ubicacion, pais, departamento, provincia, ciudad, distrito, ubicacion_id AS id_ubicacion
@@ -138,36 +158,92 @@ WHEN NOT MATCHED THEN
   INSERT (key_ubicacion, pais, departamento, provincia, ciudad, distrito, id_ubicacion)
   VALUES (S.key_ubicacion, S.pais, S.departamento, S.provincia, S.ciudad, S.distrito, S.id_ubicacion);
 
--- D4. TIPO_SEGUIMIENTO --------------------------------------------------------
-MERGE `{{PROJECT_ID}}.{{MART}}.DIM_TIPO_SEGUIMIENTO` AS T
-USING (
-  SELECT * FROM UNNEST([
-    STRUCT('ACTIVIDAD_FISICA' AS id_tipo_seguimiento, 'SEMANAL' AS periodicidad, 'Actividad física' AS tipo_seguimiento, CAST(NULL AS STRING) AS tipo_control, 'MINUTOS' AS unidad_medida),
-    STRUCT('CONTACTO_SOCIAL', 'SEMANAL', 'Contacto social', CAST(NULL AS STRING), 'DIAS'),
-    STRUCT('PRESION_ARTERIAL', 'MENSUAL', 'Control cardiometabólico', 'Presión arterial', 'FACTORES'),
-    STRUCT('GLUCOSA', 'MENSUAL', 'Control cardiometabólico', 'Glucosa', 'FACTORES'),
-    STRUCT('COLESTEROL_LDL', 'MENSUAL', 'Control cardiometabólico', 'Colesterol LDL', 'FACTORES'),
-    STRUCT('IMC', 'MENSUAL', 'Control cardiometabólico', 'IMC', 'FACTORES')
-  ])
-) AS S
-ON T.id_tipo_seguimiento = S.id_tipo_seguimiento
-WHEN MATCHED THEN
-  UPDATE SET
-    periodicidad = S.periodicidad, tipo_seguimiento = S.tipo_seguimiento,
-    tipo_control = S.tipo_control, unidad_medida = S.unidad_medida
-WHEN NOT MATCHED THEN
-  INSERT (key_tipo_seguimiento, periodicidad, tipo_seguimiento, tipo_control, unidad_medida, id_tipo_seguimiento)
-  VALUES (S.id_tipo_seguimiento, S.periodicidad, S.tipo_seguimiento, S.tipo_control, S.unidad_medida, S.id_tipo_seguimiento);
+-- D4. DIM_SECCION_FISICA (sin campo origen) -----------------------------------
+CREATE OR REPLACE TABLE `{{PROJECT_ID}}.{{MART}}.DIM_SECCION_FISICA` AS
+WITH catalogo AS (
+  SELECT UPPER(tipo_seccion_fisica) AS id_seccion_fisica,
+         'SEMANAL' AS periodicidad,
+         tipo_seccion_fisica,
+         'MINUTOS' AS unidad_medida
+  FROM UNNEST(['Caminata', 'Ejercicio', 'Deporte', 'Otro']) AS tipo_seccion_fisica
+)
+SELECT ROW_NUMBER() OVER (ORDER BY id_seccion_fisica) AS key_seccion_fisica,
+       periodicidad,
+       tipo_seccion_fisica,
+       unidad_medida,
+       id_seccion_fisica
+FROM catalogo;
 
--- D5. ORIGEN_RESULTADO --------------------------------------------------------
-MERGE `{{PROJECT_ID}}.{{MART}}.DIM_ORIGEN_RESULTADO` AS T
-USING (
-  SELECT DISTINCT
-         CONCAT(UPPER(r.origen), '|', IF(r.validado, '1', '0'), '|', IF(r.es_referencia, '1', '0')) AS id_origen_resultado,
+-- D5. DIM_CONTROL_SOCIAL ------------------------------------------------------
+CREATE OR REPLACE TABLE `{{PROJECT_ID}}.{{MART}}.DIM_CONTROL_SOCIAL` AS
+WITH catalogo AS (
+  SELECT CONCAT(UPPER(modalidad), '|', UPPER(origen)) AS id_control_social,
+         'SEMANAL' AS periodicidad,
+         modalidad,
+         origen,
+         'DIAS' AS unidad_medida
+  FROM UNNEST(['Llamadas', 'Visita familiar', 'Conversación presencial', 'Videollamada', 'Otro']) AS modalidad
+  CROSS JOIN UNNEST(['Autorreporte', 'Dispositivo', 'Otro']) AS origen
+)
+SELECT ROW_NUMBER() OVER (ORDER BY id_control_social) AS key_control_social,
+       periodicidad,
+       modalidad,
+       origen,
+       unidad_medida,
+       id_control_social
+FROM catalogo;
+
+-- D6. DIM_CONTROL_CARDIOMETABOLICO (factor + origen_resultado + estado_validacion)
+CREATE OR REPLACE TABLE `{{PROJECT_ID}}.{{MART}}.DIM_CONTROL_CARDIOMETABOLICO` AS
+WITH catalogo_app AS (
+  SELECT * FROM UNNEST([
+    STRUCT('PRESION_ARTERIAL' AS id_factor, 'Presión arterial' AS tipo_control, 'mmHg' AS unidad_medida, 'Tensiómetro en casa' AS origen_resultado),
+    STRUCT('PRESION_ARTERIAL', 'Presión arterial', 'mmHg', 'Consultorio médico'),
+    STRUCT('PRESION_ARTERIAL', 'Presión arterial', 'mmHg', 'Farmacia'),
+    STRUCT('PRESION_ARTERIAL', 'Presión arterial', 'mmHg', 'Otro'),
+    STRUCT('GLUCOSA', 'Glucosa', 'mg/dL', 'Glucómetro en casa'),
+    STRUCT('GLUCOSA', 'Glucosa', 'mg/dL', 'Examen de laboratorio'),
+    STRUCT('GLUCOSA', 'Glucosa', 'mg/dL', 'Farmacia'),
+    STRUCT('GLUCOSA', 'Glucosa', 'mg/dL', 'Otro'),
+    STRUCT('COLESTEROL_LDL', 'Colesterol LDL', 'mg/dL', 'Examen de laboratorio'),
+    STRUCT('COLESTEROL_LDL', 'Colesterol LDL', 'mg/dL', 'Consultorio médico'),
+    STRUCT('COLESTEROL_LDL', 'Colesterol LDL', 'mg/dL', 'Farmacia'),
+    STRUCT('COLESTEROL_LDL', 'Colesterol LDL', 'mg/dL', 'Otro'),
+    STRUCT('IMC', 'IMC', 'kg/m²', 'Medición en casa'),
+    STRUCT('IMC', 'IMC', 'kg/m²', 'Consultorio médico'),
+    STRUCT('IMC', 'IMC', 'kg/m²', 'Farmacia'),
+    STRUCT('IMC', 'IMC', 'kg/m²', 'Otro')
+  ])
+),
+unificado AS (
+  SELECT CONCAT(id_factor, '|', UPPER(origen_resultado), '|1') AS id_control_cardiometabolico,
+         'MENSUAL' AS periodicidad,
+         tipo_control,
+         unidad_medida,
+         origen_resultado,
+         'VALIDADO' AS estado_validacion
+  FROM catalogo_app
+
+  UNION DISTINCT
+
+  SELECT CONCAT(
+           CASE r.tipo_control
+             WHEN 'Presión arterial' THEN 'PRESION_ARTERIAL'
+             WHEN 'Glucosa' THEN 'GLUCOSA'
+             WHEN 'Colesterol LDL' THEN 'COLESTEROL_LDL'
+             WHEN 'IMC' THEN 'IMC'
+           END,
+           '|', UPPER(r.origen), '|', IF(r.validado, '1', '0')
+         ) AS id_control_cardiometabolico,
+         'MENSUAL' AS periodicidad,
+         r.tipo_control,
+         CASE r.tipo_control
+           WHEN 'Presión arterial' THEN 'mmHg'
+           WHEN 'Glucosa' THEN 'mg/dL'
+           WHEN 'Colesterol LDL' THEN 'mg/dL'
+           WHEN 'IMC' THEN 'kg/m²'
+         END AS unidad_medida,
          CASE UPPER(r.origen)
-           WHEN 'AUTORREPORTE' THEN 'Autorreporte'
-           WHEN 'DISPOSITIVO' THEN 'Dispositivo'
-           WHEN 'LABORATORIO' THEN 'Laboratorio'
            WHEN 'GLUCÓMETRO EN CASA' THEN 'Glucómetro en casa'
            WHEN 'GLUCOMETRO EN CASA' THEN 'Glucómetro en casa'
            WHEN 'TENSIÓMETRO EN CASA' THEN 'Tensiómetro en casa'
@@ -178,53 +254,72 @@ USING (
            WHEN 'CONSULTORIO MÉDICO' THEN 'Consultorio médico'
            WHEN 'CONSULTORIO MEDICO' THEN 'Consultorio médico'
            WHEN 'FARMACIA' THEN 'Farmacia'
+           WHEN 'AUTORREPORTE' THEN 'Autorreporte'
+           WHEN 'DISPOSITIVO' THEN 'Dispositivo'
+           WHEN 'LABORATORIO' THEN 'Laboratorio'
            ELSE 'Otro'
          END AS origen_resultado,
-         IF(r.validado, 'VALIDADO', 'PENDIENTE') AS estado_validacion,
-         r.es_referencia AS resultado_referencia
+         IF(r.validado, 'VALIDADO', 'PENDIENTE') AS estado_validacion
   FROM `{{PROJECT_ID}}.{{STG}}.resultado_control` AS r
-  UNION ALL
-  SELECT 'SIN_RESULTADO', 'Sin resultado', 'NO_APLICA', CAST(NULL AS BOOL)
-) AS S
-ON T.id_origen_resultado = S.id_origen_resultado
-WHEN MATCHED THEN
-  UPDATE SET
-    origen_resultado = S.origen_resultado,
-    estado_validacion = S.estado_validacion,
-    resultado_referencia = S.resultado_referencia
-WHEN NOT MATCHED THEN
-  INSERT (key_origen_resultado, origen_resultado, estado_validacion, resultado_referencia, id_origen_resultado)
-  VALUES (S.id_origen_resultado, S.origen_resultado, S.estado_validacion, S.resultado_referencia, S.id_origen_resultado);
+)
+SELECT ROW_NUMBER() OVER (ORDER BY id_control_cardiometabolico) AS key_control_cardiometabolico,
+       periodicidad,
+       tipo_control,
+       unidad_medida,
+       origen_resultado,
+       estado_validacion,
+       id_control_cardiometabolico
+FROM unificado;
 
--- D6. META --------------------------------------------------------------------
-MERGE `{{PROJECT_ID}}.{{MART}}.DIM_META` AS T
-USING (
-  SELECT CONCAT('SEM:', CAST(m.meta_id AS STRING)) AS id_meta,
-         'SEMANAL' AS tipo_meta,
-         'Alcanzar meta personal semanal' AS criterio_meta,
-         m.unidad,
-         m.origen_meta,
-         m.version_meta,
+-- D7. DIM_META (sin version_meta ni origen_meta, sin filas repetidas) --------
+CREATE OR REPLACE TABLE `{{PROJECT_ID}}.{{MART}}.DIM_META` AS
+WITH unificado AS (
+  SELECT DISTINCT
+         CONCAT(
+           CASE m.habito
+             WHEN 'ACTIVIDAD_FISICA' THEN 'SECCION_FISICA'
+             WHEN 'CONTACTO_SOCIAL' THEN 'CONTROL_SOCIAL'
+           END,
+           '|SEMANAL|', CAST(m.valor_meta AS STRING), '|', TRIM(m.unidad), '|', IF(m.vigente, '1', '0')
+         ) AS id_meta,
+         CASE m.habito
+           WHEN 'ACTIVIDAD_FISICA' THEN 'SECCION_FISICA'
+           WHEN 'CONTACTO_SOCIAL' THEN 'CONTROL_SOCIAL'
+         END AS tipo_meta,
+         'SEMANAL' AS periodicidad,
+         CAST(m.valor_meta AS STRING) AS criterio_meta,
+         TRIM(m.unidad) AS unidad,
          m.vigente AS vigencia
   FROM `{{PROJECT_ID}}.{{STG}}.meta_semanal` AS m
-  UNION ALL
-  SELECT CONCAT('CTRL:', CAST(c.control_id AS STRING)),
-         'CARDIOMETABOLICA',
-         c.criterio_meta_texto,
-         c.unidad,
-         'NO_REGISTRADO',
-         CAST(NULL AS INT64),
-         c.vigente
+
+  UNION DISTINCT
+
+  SELECT DISTINCT
+         CONCAT(
+           'CARDIOMETABOLICA|MENSUAL|',
+           TRIM(c.criterio_meta_texto), '|', TRIM(c.unidad), '|', IF(c.vigente, '1', '0')
+         ) AS id_meta,
+         'CARDIOMETABOLICA' AS tipo_meta,
+         'MENSUAL' AS periodicidad,
+         TRIM(c.criterio_meta_texto) AS criterio_meta,
+         TRIM(c.unidad) AS unidad,
+         c.vigente AS vigencia
   FROM `{{PROJECT_ID}}.{{STG}}.control_programado` AS c
+
   UNION ALL
-  SELECT 'SIN_META', 'SIN_META', CAST(NULL AS STRING), CAST(NULL AS STRING),
-         CAST(NULL AS STRING), CAST(NULL AS INT64), CAST(NULL AS BOOL)
-) AS S
-ON T.id_meta = S.id_meta
-WHEN MATCHED THEN
-  UPDATE SET
-    tipo_meta = S.tipo_meta, criterio_meta = S.criterio_meta, unidad = S.unidad,
-    origen_meta = S.origen_meta, version_meta = S.version_meta, vigencia = S.vigencia
-WHEN NOT MATCHED THEN
-  INSERT (key_meta, tipo_meta, criterio_meta, unidad, origen_meta, version_meta, vigencia, id_meta)
-  VALUES (S.id_meta, S.tipo_meta, S.criterio_meta, S.unidad, S.origen_meta, S.version_meta, S.vigencia, S.id_meta);
+
+  SELECT 'SIN_META' AS id_meta,
+         'SIN_META' AS tipo_meta,
+         'NO_APLICA' AS periodicidad,
+         CAST(NULL AS STRING) AS criterio_meta,
+         CAST(NULL AS STRING) AS unidad,
+         CAST(NULL AS BOOL) AS vigencia
+)
+SELECT ROW_NUMBER() OVER (ORDER BY id_meta) AS key_meta,
+       tipo_meta,
+       periodicidad,
+       criterio_meta,
+       unidad,
+       vigencia,
+       id_meta
+FROM unificado;
