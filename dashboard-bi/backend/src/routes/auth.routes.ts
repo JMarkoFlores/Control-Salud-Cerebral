@@ -18,6 +18,7 @@ const loginSchema = z.object({
 
 export const authRouter = Router();
 
+// POST /api/auth/login
 authRouter.post('/login', async (req, res) => {
   const key = req.ip ?? 'unknown';
 
@@ -54,6 +55,7 @@ authRouter.post('/login', async (req, res) => {
   });
 });
 
+// GET /api/auth/me
 authRouter.get('/me', requireAuth, (req: AuthenticatedRequest, res) => {
   res.json({ user: { username: req.auth?.sub ?? env.ADMIN_USER, role: 'admin' } });
 });

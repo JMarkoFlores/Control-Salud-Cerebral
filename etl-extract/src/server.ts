@@ -35,10 +35,12 @@ function authorize(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
+// GET /health
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'etl-extract', timeZone: process.env.TZ || 'America/Lima' });
 });
 
+// GET /v1/extract/:tabla
 app.get('/v1/extract/:tabla', limiter, authorize, async (req: Request, res: Response) => {
   const table = req.params.tabla;
   if (!isExtractTable(table)) {

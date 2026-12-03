@@ -23,7 +23,7 @@ router.use('/logros', logroRoutes);
 router.use('/admin', adminRoutes);
 router.use('/chatbot', chatbotRoutes);
 
-// Health check endpoint
+// GET /api/v1/health
 router.get('/health', (req, res) => {
   res.json({
     status: 'online',

@@ -44,6 +44,7 @@ app.use('/api', apiLimiter);
 app.use('/api/v1', apiRoutes);
 
 // Ruta base: solo lo minimo, sin pistas de infraestructura
+// GET /
 app.get('/', (req, res) => {
   res.json({ status: 'ONLINE' });
 });

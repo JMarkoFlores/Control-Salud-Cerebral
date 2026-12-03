@@ -9,6 +9,7 @@ export function createDashboardRouter(
 ): Router {
   const router = Router();
 
+  // GET /api/meta
   router.get('/meta', async (_req, res, next) => {
     try {
       const meta = await service.getMeta();
@@ -18,6 +19,7 @@ export function createDashboardRouter(
     }
   });
 
+  // GET /api/filters
   router.get('/filters', async (req, res, next) => {
     try {
       const meta = await repository.getMeta();
@@ -30,10 +32,12 @@ export function createDashboardRouter(
     }
   });
 
+  // GET /api/views
   router.get('/views', (_req, res) => {
     res.json({ views: VIEW_IDS });
   });
 
+  // GET /api/views/:view
   router.get('/views/:view', async (req, res, next) => {
     try {
       if (!isViewId(req.params.view)) {

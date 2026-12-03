@@ -12,6 +12,7 @@ export function createApiRouter(
 ): Router {
   const router = Router();
 
+  // GET /api/health
   router.get('/health', (_req, res) => {
     res.json({
       status: 'online',

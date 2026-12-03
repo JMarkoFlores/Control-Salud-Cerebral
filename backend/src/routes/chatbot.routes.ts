@@ -8,6 +8,7 @@ const controller = new ChatbotController();
 
 router.use(authenticateJWT);
 
+// POST /api/v1/chatbot/preguntar
 router.post('/preguntar', chatbotLimiter, controller.preguntar);
 
 export default router;
