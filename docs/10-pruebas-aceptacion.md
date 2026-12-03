@@ -22,6 +22,18 @@
 | 14 | Scheduler | Ejecuta 02:00 America/Lima | pendiente | — |
 | 15 | Lectura directa `DIM_PERSONA` por `bi-reader` | Denegada | pendiente | — |
 
+## Preparación GCP (2026-12-02)
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Datasets `mart_stg`, `prevencion_cognitiva_mart`, `bi` | OK | `bq ls` |
+| Service accounts `etl-runner`, `bi-reader`, `etl-trigger`, `scheduler-invoker` | OK | `gcloud iam service-accounts list` |
+| Roles de proyecto | OK | IAM actualizado |
+| IAM de dataset | OK | `bq show --format=prettyjson` |
+| Secreto `extract-api-token` | OK, versión 1 | Secret Manager |
+| Claves de `etl-trigger` y `bi-reader` | OK (guardadas fuera del repo) | IDs de clave |
+| Vistas autorizadas | pendiente | Requiere primera ejecución de `etl-mart` |
+
 ## Evidencias
 
 Guardar capturas o logs en `docs/evidencias/` sin datos personales. Enlazar aquí.
