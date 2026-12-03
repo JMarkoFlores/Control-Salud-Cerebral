@@ -76,7 +76,8 @@ export const DashboardAdmin: React.FC<{ onNavigate?: (tab: string) => void }> = 
             {stats?.usuarios?.total_titulares || 0}
           </span>
           <span className="text-[11px] text-slate-400 block mt-1">
-            {stats?.usuarios?.total_cuentas || 0} cuentas en sistema ({stats?.usuarios?.total_admins || 0} admin)
+            {stats?.usuarios?.total_cuentas || 0} cuentas activas ({stats?.usuarios?.total_admins || 0} admin)
+            {(stats?.usuarios?.total_inactivas || 0) > 0 && ` · ${stats.usuarios.total_inactivas} inactiva${stats.usuarios.total_inactivas === 1 ? '' : 's'}`}
           </span>
         </div>
 

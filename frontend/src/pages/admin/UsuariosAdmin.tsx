@@ -48,7 +48,7 @@ export const UsuariosAdmin: React.FC = () => {
   const [usuarios, setUsuarios] = useState<UsuarioItem[]>([]);
   const [resumen, setResumen] = useState<{
     total_cuentas: number;
-    total_participantes: number;
+    total_inactivas: number;
     total_titulares: number;
     total_admins: number;
   } | null>(null);
@@ -160,10 +160,10 @@ export const UsuariosAdmin: React.FC = () => {
   });
 
   // Estadísticas 100% dinámicas
-  const totalCuentas = resumen?.total_cuentas ?? usuarios.length;
-  const totalParticipantes = resumen?.total_participantes ?? usuarios.filter((u) => u.codigo_interno !== 'P-000').length;
-  const countTitulares = resumen?.total_titulares ?? usuarios.filter((u) => u.rol === 'TITULAR').length;
-  const countAdmins = resumen?.total_admins ?? usuarios.filter((u) => u.rol === 'ADMIN').length;
+  const totalCuentas = resumen?.total_cuentas ?? usuarios.filter((u) => u.cuenta_id && u.activo && u.autorizado !== false).length;
+  const totalInactivas = resumen?.total_inactivas ?? usuarios.filter((u) => u.cuenta_id && (!u.activo || u.autorizado === false)).length;
+  const countTitulares = resumen?.total_titulares ?? usuarios.filter((u) => u.rol === 'TITULAR' && u.activo && u.autorizado !== false).length;
+  const countAdmins = resumen?.total_admins ?? usuarios.filter((u) => u.rol === 'ADMIN' && u.activo && u.autorizado !== false).length;
 
   // Abrir Modal Crear
   const handleOpenCrear = () => {
@@ -389,21 +389,23 @@ export const UsuariosAdmin: React.FC = () => {
         </div>
 
         <div className="bg-white rounded-2xl border border-health-border p-4 shadow-sm">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Participantes Clínicos</span>
-          <span className="text-2xl font-black text-teal-700 mt-1 block">{totalParticipantes}</span>
-          <span className="text-[10px] text-teal-600 font-semibold">Pacientes en tabla persona</span>
+          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Cuentas Inactivas</span>
+          <span className={`text-2xl font-black mt-1 block ${totalInactivas > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+            {totalInactivas}
+          </span>
+          <span className="text-[10px] text-slate-500">Cuentas desactivadas en sistema</span>
         </div>
 
         <div className="bg-white rounded-2xl border border-health-border p-4 shadow-sm">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Titulares</span>
           <span className="text-2xl font-black text-emerald-600 mt-1 block">{countTitulares}</span>
-          <span className="text-[10px] text-slate-500">Pacientes con rol TITULAR</span>
+          <span className="text-[10px] text-slate-500">Pacientes activos con rol TITULAR</span>
         </div>
 
         <div className="bg-white rounded-2xl border border-health-border p-4 shadow-sm">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Administradores</span>
           <span className="text-2xl font-black text-purple-600 mt-1 block">{countAdmins}</span>
-          <span className="text-[10px] text-slate-500">Gestores con rol ADMIN</span>
+          <span className="text-[10px] text-slate-500">Gestores activos con rol ADMIN</span>
         </div>
       </div>
 

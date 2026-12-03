@@ -3,17 +3,39 @@ import bcrypt from 'bcryptjs';
 import { getMondayOfCurrentWeek, getFirstDayOfMonth } from '../utils/dateUtils';
 
 export class AdminRepository {
+  private async getResumenCuentas(): Promise<{
+    total_cuentas: number;
+    total_inactivas: number;
+    total_titulares: number;
+    total_admins: number;
+    total_participantes: number;
+  }> {
+    const pool = await getPool();
+    const res = await pool.request().query(`
+      SELECT
+        COUNT(CASE WHEN p.activo = 1 AND c.autorizado = 1 THEN 1 END) AS total_cuentas,
+        COUNT(CASE WHEN p.activo = 0 OR c.autorizado = 0 THEN 1 END) AS total_inactivas,
+        COUNT(CASE WHEN c.rol = 'TITULAR' AND p.activo = 1 AND c.autorizado = 1 THEN 1 END) AS total_titulares,
+        COUNT(CASE WHEN c.rol = 'ADMIN' AND p.activo = 1 AND c.autorizado = 1 THEN 1 END) AS total_admins,
+        (SELECT COUNT(*) FROM persona WHERE codigo_interno <> 'P-000') AS total_participantes
+      FROM cuenta_rol c
+      INNER JOIN persona p ON c.persona_titular_id = p.persona_id
+    `);
+
+    return res.recordset[0] || {
+      total_cuentas: 0,
+      total_inactivas: 0,
+      total_titulares: 0,
+      total_admins: 0,
+      total_participantes: 0,
+    };
+  }
+
   async getGlobalStats(): Promise<any> {
     const pool = await getPool();
 
-    // 1. Usuarios activos y métricas globales
-    const usersRes = await pool.request().query(`
-      SELECT 
-        (SELECT COUNT(*) FROM cuenta_rol) AS total_cuentas,
-        (SELECT COUNT(*) FROM persona WHERE activo = 1 AND codigo_interno <> 'P-000') AS total_titulares,
-        (SELECT COUNT(*) FROM persona WHERE codigo_interno <> 'P-000') AS total_participantes,
-        (SELECT COUNT(*) FROM cuenta_rol WHERE rol = 'ADMIN') AS total_admins
-    `);
+    // 1. Usuarios activos/inactivos y métricas globales
+    const usuarios = await this.getResumenCuentas();
 
     // 2. Alertas
     const alertsRes = await pool.request().query(`
@@ -34,7 +56,7 @@ export class AdminRepository {
     `);
 
     return {
-      usuarios: usersRes.recordset[0] || {},
+      usuarios,
       alertas: alertsRes.recordset[0] || {},
       promedios: evalRes.recordset[0] || {},
     };
@@ -84,22 +106,11 @@ export class AdminRepository {
     const res = await req.query(query);
 
     // Métricas dinámicas calculadas siempre desde el estado real de la BD
-    const statsRes = await pool.request().query(`
-      SELECT 
-        (SELECT COUNT(*) FROM cuenta_rol) AS total_cuentas,
-        (SELECT COUNT(*) FROM persona WHERE codigo_interno <> 'P-000') AS total_participantes,
-        (SELECT COUNT(*) FROM cuenta_rol WHERE rol = 'TITULAR') AS total_titulares,
-        (SELECT COUNT(*) FROM cuenta_rol WHERE rol = 'ADMIN') AS total_admins
-    `);
+    const resumen = await this.getResumenCuentas();
 
     return {
       usuarios: res.recordset,
-      resumen: statsRes.recordset[0] || {
-        total_cuentas: 0,
-        total_participantes: 0,
-        total_titulares: 0,
-        total_admins: 0,
-      },
+      resumen,
     };
   }
 
@@ -310,6 +321,7 @@ export class AdminRepository {
         .input('cid', sql.Int, data.cuenta_id)
         .input('correo', sql.VarChar(120), data.correo_acceso?.trim().toLowerCase())
         .input('rol', sql.VarChar(20), data.rol)
+        .input('autorizado', sql.Bit, data.activo ? 1 : 0)
         .input('nombre_contacto', sql.VarChar(100), data.nombre_contacto || null)
         .input('parentesco', sql.VarChar(50), data.parentesco || null);
 
@@ -317,6 +329,7 @@ export class AdminRepository {
         UPDATE cuenta_rol
         SET correo_acceso = @correo,
             rol = @rol,
+            autorizado = @autorizado,
             nombre_contacto = @nombre_contacto,
             parentesco = @parentesco
       `;
@@ -565,18 +578,6 @@ export class AdminRepository {
   async toggleActivoUsuario(personaId: number, cuentaId?: number): Promise<boolean> {
     const pool = await getPool();
 
-    if (cuentaId) {
-      const cRes = await pool.request()
-        .input('cid', sql.Int, cuentaId)
-        .query(`
-          UPDATE cuenta_rol SET autorizado = CASE WHEN autorizado = 1 THEN 0 ELSE 1 END WHERE cuenta_id = @cid;
-          SELECT autorizado FROM cuenta_rol WHERE cuenta_id = @cid;
-        `);
-      if (cRes.recordset.length > 0) {
-        return cRes.recordset[0].autorizado === 1;
-      }
-    }
-
     const res = await pool.request()
       .input('pid', sql.Int, personaId)
       .query(`
@@ -584,7 +585,21 @@ export class AdminRepository {
         WHERE persona_id = @pid;
         SELECT activo FROM persona WHERE persona_id = @pid;
       `);
-    return res.recordset[0]?.activo === 1;
+    const nuevoActivo = Boolean(res.recordset[0]?.activo);
+
+    // Mantener cuenta_rol.autorizado sincronizado con persona.activo
+    const syncReq = pool.request()
+      .input('pid', sql.Int, personaId)
+      .input('auth', sql.Bit, nuevoActivo ? 1 : 0);
+    if (cuentaId) {
+      await syncReq
+        .input('cid', sql.Int, cuentaId)
+        .query(`UPDATE cuenta_rol SET autorizado = @auth WHERE cuenta_id = @cid`);
+    } else {
+      await syncReq.query(`UPDATE cuenta_rol SET autorizado = @auth WHERE persona_titular_id = @pid`);
+    }
+
+    return nuevoActivo;
   }
 
   async eliminarUsuario(personaId: number, cuentaId?: number): Promise<{ eliminadoFisico: boolean; mensaje: string }> {
