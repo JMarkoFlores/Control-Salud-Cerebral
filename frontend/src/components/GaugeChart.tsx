@@ -9,9 +9,25 @@ interface GaugeChartProps {
     social: number;
     cardio: number;
   };
+  title?: string;
+  subtitle?: string;
+  description?: string;
+  headerExtra?: React.ReactNode;
+  footer?: React.ReactNode;
+  onClick?: () => void;
 }
 
-export const GaugeChart: React.FC<GaugeChartProps> = ({ score, categoria, subscores }) => {
+export const GaugeChart: React.FC<GaugeChartProps> = ({
+  score,
+  categoria,
+  subscores,
+  title = 'Puntaje de Salud Cerebral',
+  subtitle,
+  description = 'Basado en evidencia científica multidominio para la preservación de la memoria y reserva cognitiva.',
+  headerExtra,
+  footer,
+  onClick,
+}) => {
   // SVG circular gauge calculations
   const radius = 68;
   const stroke = 12;
@@ -27,16 +43,33 @@ export const GaugeChart: React.FC<GaugeChartProps> = ({ score, categoria, subsco
 
   const Icon = colorConfig.icon;
 
+  const Wrapper = onClick ? 'button' : 'div';
+
   return (
-    <div className="bg-white rounded-2xl border border-health-border p-6 shadow-card flex flex-col items-center">
-      <div className="flex items-center justify-between w-full mb-3">
-        <h3 className="font-bold text-slate-800 text-sm tracking-tight flex items-center gap-2">
-          <span>Puntaje de Salud Cerebral</span>
-        </h3>
-        <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${colorConfig.badgeClass} flex items-center gap-1`}>
-          <Icon className="w-3.5 h-3.5" />
-          {colorConfig.label}
-        </span>
+    <Wrapper
+      {...(onClick ? { type: 'button' as const, onClick } : {})}
+      className={`bg-white rounded-2xl border border-health-border p-6 shadow-card flex flex-col items-center text-left w-full ${
+        onClick
+          ? 'cursor-pointer hover:border-health-petroleo/50 hover:shadow-md transition-all group focus:outline-none focus:ring-2 focus:ring-health-petroleo/30'
+          : ''
+      }`}
+    >
+      <div className="flex items-start justify-between w-full mb-3 gap-2">
+        <div>
+          <h3 className="font-bold text-slate-800 text-sm tracking-tight flex items-center gap-2">
+            <span>{title}</span>
+          </h3>
+          {subtitle && (
+            <span className="text-[11px] font-medium text-slate-500 block mt-0.5">{subtitle}</span>
+          )}
+        </div>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${colorConfig.badgeClass} flex items-center gap-1`}>
+            <Icon className="w-3.5 h-3.5" />
+            {colorConfig.label}
+          </span>
+          {headerExtra}
+        </div>
       </div>
 
       {/* Anillo Radial SVG */}
@@ -70,7 +103,7 @@ export const GaugeChart: React.FC<GaugeChartProps> = ({ score, categoria, subsco
       </div>
 
       <p className="text-xs text-slate-500 text-center max-w-xs mt-1">
-        Basado en evidencia científica multidominio para la preservación de la memoria y reserva cognitiva.
+        {description}
       </p>
 
       {/* Desglose de los 3 Pilares */}
@@ -88,6 +121,8 @@ export const GaugeChart: React.FC<GaugeChartProps> = ({ score, categoria, subsco
           <span className="text-sm font-extrabold text-health-petroleo">{subscores.cardio} pts</span>
         </div>
       </div>
-    </div>
+
+      {footer && <div className="w-full mt-3 pt-3 border-t border-slate-100">{footer}</div>}
+    </Wrapper>
   );
 };

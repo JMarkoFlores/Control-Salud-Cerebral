@@ -91,4 +91,29 @@ export class DashboardController {
       next(error);
     }
   };
+
+  getEvolucionSemanal = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const personaId = req.user!.persona_id;
+      const data = await this.evalService.getEvolucionSemanal(personaId);
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getDetalleSemana = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const personaId = req.user!.persona_id;
+      const inicioSemana = req.params.inicioSemana;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(inicioSemana)) {
+        res.status(400).json({ success: false, error: { message: 'Formato de fecha de semana inválido (YYYY-MM-DD).' } });
+        return;
+      }
+      const data = await this.evalService.getDetalleSemana(personaId, inicioSemana);
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  };
 }

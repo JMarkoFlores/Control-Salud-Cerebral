@@ -2,14 +2,22 @@ import { KpiService } from './kpi.service';
 import { EvaluacionRepository } from '../repositories/evaluacion.repository';
 import { LogroRepository } from '../repositories/logro.repository';
 import { HabitoRepository } from '../repositories/habito.repository';
+import { ControlRepository } from '../repositories/control.repository';
 import { PESOS_SALUD_CEREBRAL, CATEGORIAS_RIESGO } from '../config/constants';
-import { getMondayOfCurrentWeek, getSundayOfCurrentWeek } from '../utils/dateUtils';
+import {
+  getMondayOfCurrentWeek,
+  getSundayOfCurrentWeek,
+  getFirstDayOfMonth,
+  formatDateYMD,
+  parseToDate,
+} from '../utils/dateUtils';
 
 export class EvaluacionService {
   private kpiService = new KpiService();
   private evalRepo = new EvaluacionRepository();
   private logroRepo = new LogroRepository();
   private habitoRepo = new HabitoRepository();
+  private controlRepo = new ControlRepository();
 
   /**
    * Recalcula la evaluación de salud cerebral y evalúa logros de forma inmediata
@@ -40,12 +48,7 @@ export class EvaluacionService {
     const puntajeTotal = Math.round(puntajeTotalRaw * 10) / 10;
 
     // Categoría de riesgo
-    let categoriaRiesgo: 'BAJO' | 'MODERADO' | 'ALTO' = 'ALTO';
-    if (puntajeTotal >= 80) {
-      categoriaRiesgo = 'BAJO';
-    } else if (puntajeTotal >= 50) {
-      categoriaRiesgo = 'MODERADO';
-    }
+    const categoriaRiesgo = this.clasificarRiesgo(puntajeTotal);
 
     // 2. Guardar en base de datos
     await this.evalRepo.saveEvaluacion({
@@ -124,5 +127,238 @@ export class EvaluacionService {
     } catch (e: any) {
       console.warn('[EvaluacionService] Error al evaluar logros:', e.message);
     }
+  }
+
+  private clasificarRiesgo(puntajeTotal: number): 'BAJO' | 'MODERADO' | 'ALTO' {
+    if (puntajeTotal >= 80) return 'BAJO';
+    if (puntajeTotal >= 50) return 'MODERADO';
+    return 'ALTO';
+  }
+
+  private mesReferenciaSemana(monday: string, sunday: string, currentMonday: string): string {
+    return monday === currentMonday ? getFirstDayOfMonth() : getFirstDayOfMonth(sunday);
+  }
+
+  /**
+   * Lista todas las semanas desde que el titular empezó a usar la plataforma hasta la semana actual,
+   * con su puntaje cerebral, desglose por pilar, variación semanal y conteos resumidos.
+   */
+  async getEvolucionSemanal(personaId: number) {
+    await this.recalcularSaludCerebral(personaId);
+
+    const [historial, fechaInicio] = await Promise.all([
+      this.evalRepo.getHistorialEvaluaciones(personaId),
+      this.evalRepo.getFechaInicioParticipacion(personaId),
+    ]);
+
+    const currentMonday = getMondayOfCurrentWeek();
+    const startMonday = fechaInicio ? getMondayOfCurrentWeek(fechaInicio) : currentMonday;
+
+    const evalPorPeriodo = new Map<string, any>();
+    for (const ev of historial) {
+      if (!evalPorPeriodo.has(ev.periodo_referencia)) {
+        evalPorPeriodo.set(ev.periodo_referencia, ev);
+      }
+    }
+
+    // Construir secuencia cronológica de lunes desde startMonday hasta currentMonday
+    const mondays: string[] = [];
+    const cursor = parseToDate(`${startMonday} 00:00:00`);
+    let guard = 0;
+    while (formatDateYMD(cursor) <= currentMonday && guard < 156) {
+      mondays.push(formatDateYMD(cursor));
+      cursor.setDate(cursor.getDate() + 7);
+      guard++;
+    }
+    if (mondays.length === 0) mondays.push(currentMonday);
+
+    const controlesPorMes = new Map<string, any[]>();
+    const cronologicas: any[] = [];
+
+    for (const monday of mondays) {
+      const sunday = getSundayOfCurrentWeek(monday);
+      const periodo = `W-${monday}`;
+      const mesPeriodo = this.mesReferenciaSemana(monday, sunday, currentMonday);
+
+      if (!controlesPorMes.has(mesPeriodo)) {
+        const controlesMes = await this.controlRepo.getControlesProgramadosMes(
+          personaId,
+          mesPeriodo,
+          monday === currentMonday,
+        );
+        controlesPorMes.set(mesPeriodo, controlesMes);
+      }
+
+      const [sesiones, contactos] = await Promise.all([
+        this.habitoRepo.getSesionesFisicas(personaId, monday, sunday, true),
+        this.habitoRepo.getContactosSociales(personaId, monday, sunday, true),
+      ]);
+
+      const controlesMes = controlesPorMes.get(mesPeriodo) || [];
+      const totalMinutos = sesiones.reduce((sum: number, s: any) => sum + Number(s.duracion_minutos || 0), 0);
+      const diasSociales = new Set(
+        contactos.map((c: any) => (typeof c.fecha_hora === 'string' ? c.fecha_hora.slice(0, 10) : formatDateYMD(c.fecha_hora))),
+      ).size;
+      const controlesEnMeta = controlesMes.filter((c: any) => c.dentro_de_meta === 1 || c.dentro_de_meta === true).length;
+      const controlesRealizados = controlesMes.filter((c: any) => c.resultado_id !== null && c.resultado_id !== undefined).length;
+
+      const saved = evalPorPeriodo.get(periodo);
+      let puntajeTotal: number;
+      let puntajeActividad: number;
+      let puntajeSocial: number;
+      let puntajeCardiometabolico: number;
+      let categoriaRiesgo: 'BAJO' | 'MODERADO' | 'ALTO';
+
+      if (saved) {
+        puntajeTotal = Number(saved.puntaje_total);
+        puntajeActividad = Number(saved.puntaje_actividad);
+        puntajeSocial = Number(saved.puntaje_social);
+        puntajeCardiometabolico = Number(saved.puntaje_cardiometabolico);
+        categoriaRiesgo = saved.categoria_riesgo;
+      } else {
+        const [caf, ccs] = await Promise.all([
+          this.kpiService.calcularCAF(personaId, monday),
+          this.kpiService.calcularCCS(personaId, monday),
+        ]);
+        const fcmPct = controlesMes.length > 0 ? (controlesEnMeta / controlesMes.length) * 100 : 0;
+        puntajeActividad = Math.min(100, Math.max(0, caf.porcentaje ?? 0));
+        puntajeSocial = Math.min(100, Math.max(0, ccs.porcentaje ?? 0));
+        puntajeCardiometabolico = Math.min(100, Math.max(0, Math.round(fcmPct * 10) / 10));
+        puntajeTotal = Math.round(
+          ((puntajeActividad * PESOS_SALUD_CEREBRAL.ACTIVIDAD_FISICA) +
+            (puntajeSocial * PESOS_SALUD_CEREBRAL.CONTACTO_SOCIAL) +
+            (puntajeCardiometabolico * PESOS_SALUD_CEREBRAL.CARDIOMETABOLICO)) * 10,
+        ) / 10;
+        categoriaRiesgo = this.clasificarRiesgo(puntajeTotal);
+      }
+
+      const prev = cronologicas[cronologicas.length - 1];
+      const deltaPuntaje = prev ? Math.round((puntajeTotal - prev.puntajeTotal) * 10) / 10 : null;
+
+      cronologicas.push({
+        periodo,
+        inicioSemana: monday,
+        finSemana: sunday,
+        mesControles: mesPeriodo,
+        esSemanaActual: monday === currentMonday,
+        puntajeTotal,
+        categoriaRiesgo,
+        desglosePilares: {
+          actividadFisica: puntajeActividad,
+          contactoSocial: puntajeSocial,
+          cardiometabolico: puntajeCardiometabolico,
+        },
+        deltaPuntaje,
+        resumenRegistros: {
+          totalSesiones: sesiones.length,
+          totalMinutos,
+          totalContactos: contactos.length,
+          diasSociales,
+          controlesEnMeta,
+          controlesRealizados,
+          totalControlesMes: controlesMes.length,
+        },
+      });
+    }
+
+    return {
+      fechaInicioParticipacion: fechaInicio,
+      semanas: [...cronologicas].reverse(),
+    };
+  }
+
+  /**
+   * Detalle completo de una semana específica: sesiones físicas, contactos sociales
+   * y controles cardiometabólicos del mes asociado.
+   */
+  async getDetalleSemana(personaId: number, fechaReferencia: string) {
+    const currentMonday = getMondayOfCurrentWeek();
+    const monday = getMondayOfCurrentWeek(fechaReferencia);
+    const sunday = getSundayOfCurrentWeek(monday);
+    const periodo = `W-${monday}`;
+    const mesPeriodo = this.mesReferenciaSemana(monday, sunday, currentMonday);
+
+    if (monday === currentMonday) {
+      await this.recalcularSaludCerebral(personaId);
+    }
+
+    const [sesiones, contactos, metaAct, metaSoc, controlesMes, historial] = await Promise.all([
+      this.habitoRepo.getSesionesFisicas(personaId, monday, sunday, true),
+      this.habitoRepo.getContactosSociales(personaId, monday, sunday, true),
+      this.habitoRepo.getMetaVigente(personaId, 'ACTIVIDAD_FISICA', monday),
+      this.habitoRepo.getMetaVigente(personaId, 'CONTACTO_SOCIAL', monday),
+      this.controlRepo.getControlesProgramadosMes(personaId, mesPeriodo, monday === currentMonday),
+      this.evalRepo.getHistorialEvaluaciones(personaId),
+    ]);
+
+    const saved = historial.find((ev: any) => ev.periodo_referencia === periodo);
+    const totalMinutos = sesiones.reduce((sum: number, s: any) => sum + Number(s.duracion_minutos || 0), 0);
+    const diasUnicos = new Set(
+      contactos.map((c: any) => (typeof c.fecha_hora === 'string' ? c.fecha_hora.slice(0, 10) : formatDateYMD(c.fecha_hora))),
+    ).size;
+    const controlesEnMeta = controlesMes.filter((c: any) => c.dentro_de_meta === 1 || c.dentro_de_meta === true).length;
+    const controlesRealizados = controlesMes.filter((c: any) => c.resultado_id !== null && c.resultado_id !== undefined).length;
+
+    let puntajeTotal: number;
+    let puntajeActividad: number;
+    let puntajeSocial: number;
+    let puntajeCardiometabolico: number;
+    let categoriaRiesgo: 'BAJO' | 'MODERADO' | 'ALTO';
+
+    if (saved) {
+      puntajeTotal = Number(saved.puntaje_total);
+      puntajeActividad = Number(saved.puntaje_actividad);
+      puntajeSocial = Number(saved.puntaje_social);
+      puntajeCardiometabolico = Number(saved.puntaje_cardiometabolico);
+      categoriaRiesgo = saved.categoria_riesgo;
+    } else {
+      const [caf, ccs] = await Promise.all([
+        this.kpiService.calcularCAF(personaId, monday),
+        this.kpiService.calcularCCS(personaId, monday),
+      ]);
+      const fcmPct = controlesMes.length > 0 ? (controlesEnMeta / controlesMes.length) * 100 : 0;
+      puntajeActividad = Math.min(100, Math.max(0, caf.porcentaje ?? 0));
+      puntajeSocial = Math.min(100, Math.max(0, ccs.porcentaje ?? 0));
+      puntajeCardiometabolico = Math.min(100, Math.max(0, Math.round(fcmPct * 10) / 10));
+      puntajeTotal = Math.round(
+        ((puntajeActividad * PESOS_SALUD_CEREBRAL.ACTIVIDAD_FISICA) +
+          (puntajeSocial * PESOS_SALUD_CEREBRAL.CONTACTO_SOCIAL) +
+          (puntajeCardiometabolico * PESOS_SALUD_CEREBRAL.CARDIOMETABOLICO)) * 10,
+      ) / 10;
+      categoriaRiesgo = this.clasificarRiesgo(puntajeTotal);
+    }
+
+    return {
+      semana: {
+        periodo,
+        inicioSemana: monday,
+        finSemana: sunday,
+        esSemanaActual: monday === currentMonday,
+        puntajeTotal,
+        categoriaRiesgo,
+        desglosePilares: {
+          actividadFisica: puntajeActividad,
+          contactoSocial: puntajeSocial,
+          cardiometabolico: puntajeCardiometabolico,
+        },
+      },
+      actividadFisica: {
+        totalMinutos,
+        metaMinutos: metaAct?.valor_meta ?? 150,
+        sesiones,
+      },
+      contactoSocial: {
+        diasUnicos,
+        metaDias: metaSoc?.valor_meta ?? 3,
+        contactos,
+      },
+      cardiometabolico: {
+        mesPeriodo,
+        enMeta: controlesEnMeta,
+        conResultado: controlesRealizados,
+        totalProgramados: controlesMes.length,
+        controles: controlesMes,
+      },
+    };
   }
 }

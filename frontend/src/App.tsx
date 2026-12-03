@@ -12,6 +12,7 @@ import { Register } from './pages/auth/Register';
 import { DashboardTitular } from './pages/titular/DashboardTitular';
 import { HabitosTitular } from './pages/titular/HabitosTitular';
 import { ControlesTitular } from './pages/titular/ControlesTitular';
+import { EvolucionCerebralTitular } from './pages/titular/EvolucionCerebralTitular';
 import { SimuladorTitular } from './pages/titular/SimuladorTitular';
 import { RecordatoriosTitular } from './pages/titular/RecordatoriosTitular';
 import { LogrosTitular } from './pages/titular/LogrosTitular';
@@ -65,6 +66,8 @@ const MainLayout: React.FC = () => {
         return <HabitosTitular />;
       case 'controles':
         return <ControlesTitular />;
+      case 'evolucion':
+        return <EvolucionCerebralTitular />;
       case 'simulador':
         return <SimuladorTitular />;
       case 'recordatorios':

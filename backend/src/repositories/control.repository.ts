@@ -103,8 +103,14 @@ export class ControlRepository {
     }
   }
 
-  async getControlesProgramadosMes(personaId: number, mesPeriodo: string): Promise<any[]> {
-    await this.ensureControlesMes(personaId, mesPeriodo);
+  async getControlesProgramadosMes(
+    personaId: number,
+    mesPeriodo: string,
+    autoCrear: boolean = true,
+  ): Promise<any[]> {
+    if (autoCrear) {
+      await this.ensureControlesMes(personaId, mesPeriodo);
+    }
     const pool = await getPool();
     const res = await pool.request()
       .input('persona_id', sql.Int, personaId)

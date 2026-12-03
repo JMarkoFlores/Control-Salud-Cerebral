@@ -1,6 +1,44 @@
 import { getPool, sql } from '../config/database';
 
 export class EvaluacionRepository {
+  async getHistorialEvaluaciones(personaId: number): Promise<any[]> {
+    const pool = await getPool();
+    const res = await pool.request()
+      .input('persona_id', sql.Int, personaId)
+      .query(`
+        SELECT evaluacion_id, persona_id,
+               CONVERT(VARCHAR(19), fecha_evaluacion, 120) AS fecha_evaluacion,
+               periodo_referencia, puntaje_total, puntaje_actividad,
+               puntaje_social, puntaje_cardiometabolico, categoria_riesgo, version_algoritmo
+        FROM evaluacion_salud_cerebral
+        WHERE persona_id = @persona_id
+        ORDER BY periodo_referencia DESC, evaluacion_id DESC
+      `);
+    return res.recordset;
+  }
+
+  async getFechaInicioParticipacion(personaId: number): Promise<string | null> {
+    const pool = await getPool();
+    const res = await pool.request()
+      .input('persona_id', sql.Int, personaId)
+      .query(`
+        SELECT CONVERT(VARCHAR(10), MIN(fecha), 120) AS fecha_inicio
+        FROM (
+          SELECT CAST(fecha_alta AS DATE) AS fecha FROM persona WHERE persona_id = @persona_id
+          UNION ALL
+          SELECT CAST(MIN(fecha_hora) AS DATE) FROM sesion_fisica WHERE persona_id = @persona_id AND estado = 'VALIDO'
+          UNION ALL
+          SELECT CAST(MIN(fecha_hora) AS DATE) FROM contacto_social WHERE persona_id = @persona_id AND estado = 'VALIDO'
+          UNION ALL
+          SELECT TRY_CONVERT(DATE, SUBSTRING(periodo_referencia, 3, 10))
+          FROM evaluacion_salud_cerebral
+          WHERE persona_id = @persona_id AND periodo_referencia LIKE 'W-%'
+        ) t
+        WHERE fecha IS NOT NULL
+      `);
+    return res.recordset[0]?.fecha_inicio || null;
+  }
+
   async getUltimaEvaluacion(personaId: number): Promise<any | null> {
     const pool = await getPool();
     const res = await pool.request()
