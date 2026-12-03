@@ -64,6 +64,16 @@ SELECT DISTINCT r.id_origen_resultado,
            WHEN 'AUTORREPORTE' THEN N'Autorreporte'
            WHEN 'DISPOSITIVO' THEN N'Dispositivo'
            WHEN 'LABORATORIO' THEN N'Laboratorio'
+           WHEN N'GLUCÓMETRO EN CASA' THEN N'Glucómetro en casa'
+           WHEN N'GLUCOMETRO EN CASA' THEN N'Glucómetro en casa'
+           WHEN N'TENSIÓMETRO EN CASA' THEN N'Tensiómetro en casa'
+           WHEN N'TENSIOMETRO EN CASA' THEN N'Tensiómetro en casa'
+           WHEN N'MEDICIÓN EN CASA' THEN N'Medición en casa'
+           WHEN N'MEDICION EN CASA' THEN N'Medición en casa'
+           WHEN N'EXAMEN DE LABORATORIO' THEN N'Examen de laboratorio'
+           WHEN N'CONSULTORIO MÉDICO' THEN N'Consultorio médico'
+           WHEN N'CONSULTORIO MEDICO' THEN N'Consultorio médico'
+           WHEN N'FARMACIA' THEN N'Farmacia'
            ELSE N'Otro'
        END) COLLATE DATABASE_DEFAULT AS origen_resultado,
        CASE WHEN r.validado = 1 THEN N'VALIDADO' ELSE N'PENDIENTE' END AS estado_validacion,

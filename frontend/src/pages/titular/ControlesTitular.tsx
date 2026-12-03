@@ -4,6 +4,18 @@ import { ControlProgramado } from '../../types';
 import { HeartPulse, Plus, Printer, CheckCircle2, XCircle, AlertCircle, FileText } from 'lucide-react';
 import { formatDateTimePE, getLocalDatetimeString } from '../../utils/formatters';
 
+const ORIGENES_POR_TIPO: Record<string, readonly string[]> = {
+  'Glucosa': ['Glucómetro en casa', 'Examen de laboratorio', 'Farmacia', 'Otro'],
+  'Presión arterial': ['Tensiómetro en casa', 'Consultorio médico', 'Farmacia', 'Otro'],
+  'Colesterol LDL': ['Examen de laboratorio', 'Consultorio médico', 'Farmacia', 'Otro'],
+  'IMC': ['Medición en casa', 'Consultorio médico', 'Farmacia', 'Otro'],
+};
+
+function resolverOrigen(tipoControl: string, origenActual?: string | null): string {
+  const opciones = ORIGENES_POR_TIPO[tipoControl] || ORIGENES_POR_TIPO['Presión arterial'];
+  return origenActual && opciones.includes(origenActual) ? origenActual : opciones[0];
+}
+
 export const ControlesTitular: React.FC = () => {
   const [controles, setControles] = useState<ControlProgramado[]>([]);
   const [historial, setHistorial] = useState<any[]>([]);
@@ -20,7 +32,7 @@ export const ControlesTitular: React.FC = () => {
     valor_diastolica: 78,
     valor_numerico: 90,
     unidad: 'mmHg',
-    origen: 'Autorreporte',
+    origen: resolverOrigen('Presión arterial'),
   });
 
   const fetchData = async () => {
@@ -49,6 +61,7 @@ export const ControlesTitular: React.FC = () => {
     try {
       const payload: any = {
         control_id: formResultado.control_id ? parseInt(String(formResultado.control_id), 10) : null,
+        es_libre: !formResultado.control_id && controles.length > 0,
         tipo_control: formResultado.tipo_control,
         fecha_medicion: formResultado.fecha_medicion.length === 16 ? `${formResultado.fecha_medicion}:00` : formResultado.fecha_medicion,
         unidad: formResultado.unidad,
@@ -103,15 +116,19 @@ export const ControlesTitular: React.FC = () => {
           </button>
           <button
             onClick={() => {
+              const ctrlInicial = controles.find((c) => c.tipo_control === 'Presión arterial') || controles[0];
               setFormResultado({
-                control_id: '',
-                tipo_control: 'Presión arterial',
+                control_id: ctrlInicial ? ctrlInicial.control_id : '',
+                tipo_control: ctrlInicial ? ctrlInicial.tipo_control : 'Presión arterial',
                 fecha_medicion: getLocalDatetimeString(),
-                valor_sistolica: 120,
-                valor_diastolica: 80,
-                valor_numerico: 90,
-                unidad: 'mmHg',
-                origen: 'Autorreporte',
+                valor_sistolica: ctrlInicial?.valor_sistolica ?? 120,
+                valor_diastolica: ctrlInicial?.valor_diastolica ?? 80,
+                valor_numerico: ctrlInicial?.valor_numerico ?? 90,
+                unidad: ctrlInicial ? ctrlInicial.unidad : 'mmHg',
+                origen: resolverOrigen(
+                  ctrlInicial ? ctrlInicial.tipo_control : 'Presión arterial',
+                  ctrlInicial?.origen,
+                ),
               });
               setShowModalResultado(true);
             }}
@@ -172,11 +189,11 @@ export const ControlesTitular: React.FC = () => {
                       control_id: c.control_id,
                       tipo_control: c.tipo_control,
                       fecha_medicion: getLocalDatetimeString(),
-                      valor_sistolica: 118,
-                      valor_diastolica: 78,
-                      valor_numerico: c.tipo_control === 'Glucosa' ? 90 : c.tipo_control === 'Colesterol LDL' ? 95 : 23.5,
+                      valor_sistolica: c.valor_sistolica ?? 118,
+                      valor_diastolica: c.valor_diastolica ?? 78,
+                      valor_numerico: c.valor_numerico ?? (c.tipo_control === 'Glucosa' ? 90 : c.tipo_control === 'Colesterol LDL' ? 95 : 23.5),
                       unidad: c.unidad,
-                      origen: 'Autorreporte',
+                      origen: resolverOrigen(c.tipo_control, c.origen),
                     });
                     setShowModalResultado(true);
                   }}
@@ -281,6 +298,7 @@ export const ControlesTitular: React.FC = () => {
                           control_id: found.control_id,
                           tipo_control: found.tipo_control,
                           unidad: found.unidad,
+                          origen: resolverOrigen(found.tipo_control, found.origen || formResultado.origen),
                         });
                       }
                     }
@@ -316,7 +334,12 @@ export const ControlesTitular: React.FC = () => {
                     if (tipo === 'Glucosa') u = 'mg/dL';
                     else if (tipo === 'Colesterol LDL') u = 'mg/dL';
                     else if (tipo === 'IMC') u = 'kg/m²';
-                    setFormResultado({ ...formResultado, tipo_control: tipo, unidad: u });
+                    setFormResultado({
+                      ...formResultado,
+                      tipo_control: tipo,
+                      unidad: u,
+                      origen: resolverOrigen(tipo, formResultado.origen),
+                    });
                   }}
                   className={`w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-health-petroleo ${
                     formResultado.control_id ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''
@@ -391,10 +414,11 @@ export const ControlesTitular: React.FC = () => {
                   onChange={(e) => setFormResultado({ ...formResultado, origen: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-health-petroleo"
                 >
-                  <option value="Autorreporte">Tensiómetro / Glucómetro en Casa</option>
-                  <option value="Laboratorio">Examen de Laboratorio Clínico</option>
-                  <option value="Dispositivo">Farmacia / Posta Médica</option>
-                  <option value="Otro">Otro</option>
+                  {(ORIGENES_POR_TIPO[formResultado.tipo_control] || ORIGENES_POR_TIPO['Presión arterial']).map((op) => (
+                    <option key={op} value={op}>
+                      {op}
+                    </option>
+                  ))}
                 </select>
               </div>
 

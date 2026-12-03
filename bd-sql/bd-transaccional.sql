@@ -168,13 +168,19 @@ CREATE TABLE resultado_control (
     valor_sistolica  NUMERIC(5,1) NULL, -- Presión arterial (sistólica)
     valor_diastolica NUMERIC(5,1) NULL, -- Presión arterial (diastólica)
     unidad           VARCHAR(20) NOT NULL,
-    origen           VARCHAR(25) NOT NULL CHECK (origen IN ('Autorreporte', 'Dispositivo', 'Laboratorio', 'Otro')),
+    origen           VARCHAR(25) NOT NULL,
     validado         BIT NOT NULL DEFAULT 1,
     es_referencia    BIT NOT NULL DEFAULT 0,
     dentro_de_meta   BIT NULL, -- NULL si no tiene meta asociada
     CONSTRAINT ck_resultado_tipo_valor CHECK (
         (tipo_control = 'Presión arterial' AND valor_sistolica IS NOT NULL AND valor_diastolica IS NOT NULL) OR
         (tipo_control <> 'Presión arterial' AND valor_numerico IS NOT NULL)
+    ),
+    CONSTRAINT ck_resultado_origen CHECK (
+        (tipo_control = 'Glucosa'          AND origen IN ('Glucómetro en casa', 'Examen de laboratorio', 'Farmacia', 'Otro')) OR
+        (tipo_control = 'Presión arterial' AND origen IN ('Tensiómetro en casa', 'Consultorio médico', 'Farmacia', 'Otro')) OR
+        (tipo_control = 'Colesterol LDL'   AND origen IN ('Examen de laboratorio', 'Consultorio médico', 'Farmacia', 'Otro')) OR
+        (tipo_control = 'IMC'              AND origen IN ('Medición en casa', 'Consultorio médico', 'Farmacia', 'Otro'))
     )
 );
 GO

@@ -99,3 +99,13 @@ export const CATEGORIAS_RIESGO = {
   MODERADO: { codigo: 'MODERADO', label: 'Riesgo Moderado', min: 50, max: 79.99, color: '#F59E0B' },
   ALTO: { codigo: 'ALTO', label: 'Riesgo Alto', min: 0, max: 49.99, color: '#EF4444' }
 } as const;
+
+export const ORIGENES_POR_TIPO_CONTROL = {
+  'Glucosa': ['Glucómetro en casa', 'Examen de laboratorio', 'Farmacia', 'Otro'],
+  'Presión arterial': ['Tensiómetro en casa', 'Consultorio médico', 'Farmacia', 'Otro'],
+  'Colesterol LDL': ['Examen de laboratorio', 'Consultorio médico', 'Farmacia', 'Otro'],
+  'IMC': ['Medición en casa', 'Consultorio médico', 'Farmacia', 'Otro'],
+} as const;
+
+export type TipoControl = keyof typeof ORIGENES_POR_TIPO_CONTROL;
+export type OrigenResultadoControl = (typeof ORIGENES_POR_TIPO_CONTROL)[TipoControl][number];

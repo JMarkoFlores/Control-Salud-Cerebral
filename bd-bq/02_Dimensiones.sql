@@ -168,6 +168,16 @@ USING (
            WHEN 'AUTORREPORTE' THEN 'Autorreporte'
            WHEN 'DISPOSITIVO' THEN 'Dispositivo'
            WHEN 'LABORATORIO' THEN 'Laboratorio'
+           WHEN 'GLUCÓMETRO EN CASA' THEN 'Glucómetro en casa'
+           WHEN 'GLUCOMETRO EN CASA' THEN 'Glucómetro en casa'
+           WHEN 'TENSIÓMETRO EN CASA' THEN 'Tensiómetro en casa'
+           WHEN 'TENSIOMETRO EN CASA' THEN 'Tensiómetro en casa'
+           WHEN 'MEDICIÓN EN CASA' THEN 'Medición en casa'
+           WHEN 'MEDICION EN CASA' THEN 'Medición en casa'
+           WHEN 'EXAMEN DE LABORATORIO' THEN 'Examen de laboratorio'
+           WHEN 'CONSULTORIO MÉDICO' THEN 'Consultorio médico'
+           WHEN 'CONSULTORIO MEDICO' THEN 'Consultorio médico'
+           WHEN 'FARMACIA' THEN 'Farmacia'
            ELSE 'Otro'
          END AS origen_resultado,
          IF(r.validado, 'VALIDADO', 'PENDIENTE') AS estado_validacion,

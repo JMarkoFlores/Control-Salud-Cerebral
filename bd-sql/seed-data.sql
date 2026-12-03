@@ -421,7 +421,11 @@ WHERE NOT EXISTS (
 INSERT INTO resultado_control (control_id, persona_id, tipo_control, fecha_medicion, valor_numerico, valor_sistolica, valor_diastolica, unidad, origen, validado, es_referencia, dentro_de_meta)
 SELECT c.control_id, r.persona_id, r.tipo_control, CAST(c.mes_periodo AS DATETIME2),
        r.valor_numerico, r.valor_sistolica, r.valor_diastolica, c.unidad,
-       'Laboratorio', 1, 1, r.dentro_de_meta
+       CASE r.tipo_control
+           WHEN 'Presión arterial' THEN 'Consultorio médico'
+           WHEN 'IMC'              THEN 'Consultorio médico'
+           ELSE 'Examen de laboratorio'
+       END, 1, 1, r.dentro_de_meta
 FROM Resultados r
 INNER JOIN control_programado c
     ON c.persona_id = r.persona_id

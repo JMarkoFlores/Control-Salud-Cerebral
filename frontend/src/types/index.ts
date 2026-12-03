@@ -110,6 +110,7 @@ export interface ControlProgramado {
   valor_numerico?: number | null;
   valor_sistolica?: number | null;
   valor_diastolica?: number | null;
+  origen?: string | null;
   dentro_de_meta?: boolean | null;
 }
 

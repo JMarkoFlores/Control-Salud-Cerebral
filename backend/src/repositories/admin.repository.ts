@@ -1,6 +1,7 @@
 import { getPool, sql } from '../config/database';
 import bcrypt from 'bcryptjs';
 import { getMondayOfCurrentWeek, getFirstDayOfMonth } from '../utils/dateUtils';
+import { ControlRepository } from './control.repository';
 
 export class AdminRepository {
   private async getResumenCuentas(): Promise<{
@@ -370,6 +371,9 @@ export class AdminRepository {
     const monday = getMondayOfCurrentWeek();
     const mes = getFirstDayOfMonth();
 
+    // Garantizar que los controles del mes actual existan heredando la última meta del paciente
+    await new ControlRepository().ensureControlesMes(personaId, mes);
+
     // Metas semanales
     const metasRes = await pool.request()
       .input('pid', sql.Int, personaId)
@@ -446,6 +450,9 @@ export class AdminRepository {
     const pool = await getPool();
     const monday = getMondayOfCurrentWeek();
     const mes = getFirstDayOfMonth();
+
+    // Garantizar que los controles del mes actual existan heredando la última meta del paciente
+    await new ControlRepository().ensureControlesMes(personaId, mes);
 
     // 1. Meta actividad física
     if (metas.meta_actividad_minutos !== undefined && metas.meta_actividad_minutos !== null) {
