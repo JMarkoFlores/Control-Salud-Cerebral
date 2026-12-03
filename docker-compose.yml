@@ -173,10 +173,7 @@ services:
         condition: service_healthy
 
   # Administración web de la base OLTP (CloudBeaver). Solo accesible con dominio propio.
-  # Fuera del stack por defecto; se arranca aparte:
-  #   docker compose --profile admin up -d
   cloudbeaver:
-    profiles: ["admin"]
     build:
       context: .
       dockerfile: docker/cloudbeaver/Dockerfile
