@@ -40,23 +40,51 @@ create_sa() {
     gcloud iam service-accounts create "$name" --display-name="$display"
 }
 
+# `bq add-iam-policy-binding` requiere allowlisting en algunos proyectos.
+# Se usa `bq update` sobre el JSON del dataset, que es idempotente y conserva
+# los accesos existentes.
+grant_dataset_role() {
+  local dataset="$1"
+  local member="$2"
+  local role="$3"
+  local tmp
+  tmp=$(mktemp)
+  bq show --format=prettyjson "$PROJECT_ID:$dataset" > "$tmp"
+  python3 - "$tmp" "$member" "$role" <<'PY'
+import json
+import sys
+
+path, member, role = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(path, encoding="utf-8") as handle:
+    data = json.load(handle)
+access = data.setdefault("access", [])
+exists = any(
+    entry.get("userByEmail") == member and entry.get("role") == role
+    for entry in access
+)
+if not exists:
+    access.append({"role": role, "userByEmail": member})
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(data, handle, indent=2, ensure_ascii=False)
+PY
+  bq update --source "$tmp" "$PROJECT_ID:$dataset"
+  rm -f "$tmp"
+}
+
 create_sa etl-runner "ETL Data Mart BigQuery"
 create_sa bi-reader "Dashboard BI BigQuery (solo lectura)"
 create_sa etl-trigger "Disparo del Cloud Run Job desde Dokploy"
 create_sa scheduler-invoker "Cloud Scheduler invoca etl-mart"
 
 # ETL: escribe staging y mart, ejecuta jobs y lee el token.
-bq add-iam-policy-binding --member="serviceAccount:etl-runner@$PROJECT_ID.iam.gserviceaccount.com" \
-  --role="roles/bigquery.dataEditor" "$PROJECT_ID:$STG_DATASET"
-bq add-iam-policy-binding --member="serviceAccount:etl-runner@$PROJECT_ID.iam.gserviceaccount.com" \
-  --role="roles/bigquery.dataEditor" "$PROJECT_ID:$MART_DATASET"
+grant_dataset_role "$STG_DATASET" "etl-runner@$PROJECT_ID.iam.gserviceaccount.com" "WRITER"
+grant_dataset_role "$MART_DATASET" "etl-runner@$PROJECT_ID.iam.gserviceaccount.com" "WRITER"
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:etl-runner@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/bigquery.jobUser" --quiet
 
 # BI: solo lectura del dataset de vistas. Las vistas deben autorizarse sobre el mart.
-bq add-iam-policy-binding --member="serviceAccount:bi-reader@$PROJECT_ID.iam.gserviceaccount.com" \
-  --role="roles/bigquery.dataViewer" "$PROJECT_ID:$BI_DATASET"
+grant_dataset_role "$BI_DATASET" "bi-reader@$PROJECT_ID.iam.gserviceaccount.com" "READER"
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:bi-reader@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/bigquery.jobUser" --quiet
@@ -65,8 +93,7 @@ gcloud projects add-iam-policy-binding "$PROJECT_ID" \
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:etl-trigger@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/run.developer" --quiet
-bq add-iam-policy-binding --member="serviceAccount:etl-trigger@$PROJECT_ID.iam.gserviceaccount.com" \
-  --role="roles/bigquery.dataViewer" "$PROJECT_ID:$MART_DATASET"
+grant_dataset_role "$MART_DATASET" "etl-trigger@$PROJECT_ID.iam.gserviceaccount.com" "READER"
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:etl-trigger@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/bigquery.jobUser" --quiet

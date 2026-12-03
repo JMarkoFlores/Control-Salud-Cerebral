@@ -34,6 +34,8 @@ Ninguna fase se cierra sin completar su **gate de documentación**.
 | [11-migracion-legado.md](11-migracion-legado.md) | Retiro de `db-mart-init` y `bd-dim-sql` | F7 |
 | [12-costos.md](12-costos.md) | Free tier y control de costos | F0 |
 | [13-seguridad.md](13-seguridad.md) | Secretos, IAM y datos de salud | F0/F1/F5 |
+| [14-plan-implementacion.md](14-plan-implementacion.md) | Plan completo usado para implementar el repositorio | F0–F7 |
+| [15-guia-despliegue.md](15-guia-despliegue.md) | Guía paso a paso, orden de ejecución y troubleshooting | F0–F7 |
 | [plantillas/plantilla-fase.md](plantillas/plantilla-fase.md) | Plantilla de cierre de fase | F0 |
 
 ## Estado por fase

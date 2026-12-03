@@ -208,7 +208,7 @@ Abre `http://localhost:5174`. Más detalle en `dashboard-bi/README.md`.
 
 ## 6. Despliegue en VPS (Dokploy) + BigQuery
 
-La arquitectura vigente mantiene el **OLTP en SQL Server/Dokploy** y mueve el **Data Mart dimensional a BigQuery**. El dashboard React + Google Charts se conserva. La guía detallada está en [`docs/05-despliegue-dokploy.md`](docs/05-despliegue-dokploy.md) y [`docs/06-despliegue-gcp.md`](docs/06-despliegue-gcp.md).
+La arquitectura vigente mantiene el **OLTP en SQL Server/Dokploy** y mueve el **Data Mart dimensional a BigQuery**. El dashboard React + Google Charts se conserva. La guía detallada está en [`docs/15-guia-despliegue.md`](docs/15-guia-despliegue.md), con referencias a [`docs/05-despliegue-dokploy.md`](docs/05-despliegue-dokploy.md) y [`docs/06-despliegue-gcp.md`](docs/06-despliegue-gcp.md).
 
 Topología:
 
