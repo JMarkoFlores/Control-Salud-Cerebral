@@ -21,7 +21,8 @@ export async function loadTable(table: ExtractTable, file: string): Promise<void
     return;
   }
 
-  const [job] = await target.load(file, {
+  // table.load espera a que el job de carga termine antes de resolver.
+  await target.load(file, {
     sourceFormat: 'NEWLINE_DELIMITED_JSON',
     writeDisposition: 'WRITE_TRUNCATE',
     createDisposition: 'CREATE_IF_NEEDED',
@@ -31,7 +32,6 @@ export async function loadTable(table: ExtractTable, file: string): Promise<void
     ignoreUnknownValues: false,
     location: config.location
   });
-  await (job as unknown as { promise: () => Promise<unknown> }).promise();
   console.log(`[etl-mart] ${table}: cargada en ${config.stgDataset}`);
 }
 

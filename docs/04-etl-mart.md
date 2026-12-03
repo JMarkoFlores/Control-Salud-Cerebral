@@ -6,7 +6,7 @@
 
 ## Flujo
 
-1. Ejecuta `00_datasets.sql` y `01_DDL.sql`.
+1. Ejecuta `01_DDL.sql` (los datasets ya los crea `infra/00_setup.sh`).
 2. Registra `ETL_RUNS` en `EN_EJECUCION`.
 3. Extrae las 9 tablas desde `etl-extract` a `/tmp`.
 4. Carga staging con batch load (`WRITE_TRUNCATE`).

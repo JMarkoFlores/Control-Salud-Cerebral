@@ -10,7 +10,7 @@
 |---|---|---|
 | `mart_stg` | Copia de las 9 tablas del OLTP | Solo `etl-runner` |
 | `prevencion_cognitiva_mart` | 6 dimensiones, 2 hechos, `ETL_RUNS`, `VALIDACIONES` | `etl-runner` escribe; `bi-reader` no accede directo |
-| `bi` | 5 vistas analíticas | `bi-reader` con `dataViewer` |
+| `bi` | 5 vistas analíticas | `etl-runner` con Data Editor (crea vistas); `bi-reader` con Data Viewer |
 
 ## Tablas
 

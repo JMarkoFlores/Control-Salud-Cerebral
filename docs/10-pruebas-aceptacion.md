@@ -32,7 +32,12 @@
 | IAM de dataset | OK | `bq show --format=prettyjson` |
 | Secreto `extract-api-token` | OK, versión 1 | Secret Manager |
 | Claves de `etl-trigger` y `bi-reader` | OK (guardadas fuera del repo) | IDs de clave |
-| Vistas autorizadas | pendiente | Requiere primera ejecución de `etl-mart` |
+| `etl-mart` ejecutado | OK (`ETL_RUNS=OK`, 36 hábitos / 36 controles) | `etl-mart-mcdm2` |
+| `VALIDACIONES` | OK, 12 pruebas con 0 errores | BigQuery |
+| Vistas `bi.*` creadas | OK, 5 vistas | `bq ls bi` |
+| Vistas autorizadas | OK, 5 vistas | `bq show` |
+| `bi-reader` consulta `bi.v_Indicadores` | OK (CAF 18, CCS 18, FCM 9) | `verify:bq` |
+| `bi-reader` no lee `DIM_PERSONA` | OK, acceso denegado | `verify:bq` |
 
 ## Evidencias
 

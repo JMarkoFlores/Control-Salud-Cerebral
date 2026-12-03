@@ -83,7 +83,8 @@ gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:etl-runner@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/bigquery.jobUser" --quiet
 
-# BI: solo lectura del dataset de vistas. Las vistas deben autorizarse sobre el mart.
+# BI: el ETL crea las vistas y bi-reader solo las lee.
+grant_dataset_role "$BI_DATASET" "etl-runner@$PROJECT_ID.iam.gserviceaccount.com" "WRITER"
 grant_dataset_role "$BI_DATASET" "bi-reader@$PROJECT_ID.iam.gserviceaccount.com" "READER"
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:bi-reader@$PROJECT_ID.iam.gserviceaccount.com" \
