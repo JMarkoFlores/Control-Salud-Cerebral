@@ -71,8 +71,7 @@ JOIN `{{PROJECT_ID}}.{{MART}}.DIM_META` AS dm
     sm.meta_id IS NULL,
     'SIN_META',
     CONCAT('SECCION_FISICA|SEMANAL|', CAST(sm.valor_meta AS STRING), '|', TRIM(sm.meta_unidad), '|', IF(sm.meta_vigente, '1', '0'))
-  )
-ORDER BY sm.fecha_hora ASC, sm.sesion_id ASC;
+  );
 
 -- H2. FACT_CONTROL_SOCIAL (1 fila = 1 fila de contacto_social) ----------------
 DROP TABLE IF EXISTS `{{PROJECT_ID}}.{{MART}}.FACT_CONTROL_SOCIAL`;
@@ -146,8 +145,7 @@ JOIN `{{PROJECT_ID}}.{{MART}}.DIM_META` AS dm
     cm.meta_id IS NULL,
     'SIN_META',
     CONCAT('CONTROL_SOCIAL|SEMANAL|', CAST(cm.valor_meta AS STRING), '|', TRIM(cm.meta_unidad), '|', IF(cm.meta_vigente, '1', '0'))
-  )
-ORDER BY cm.fecha_hora ASC, cm.contacto_id ASC;
+  );
 
 -- H3. FACT_CONTROLES_CARDIOMETABOLICOS_MENSUALES (1 fila = 1 fila de resultado_control)
 DROP TABLE IF EXISTS `{{PROJECT_ID}}.{{MART}}.FACT_CONTROLES_CARDIOMETABOLICOS_MENSUALES`;
@@ -205,5 +203,4 @@ JOIN `{{PROJECT_ID}}.{{MART}}.DIM_META` AS dm
     cp.control_id IS NULL,
     'SIN_META',
     CONCAT('CARDIOMETABOLICA|MENSUAL|', TRIM(cp.criterio_meta_texto), '|', TRIM(cp.unidad), '|', IF(cp.vigente, '1', '0'))
-  )
-ORDER BY r.fecha_medicion ASC, r.resultado_id ASC;
+  );
