@@ -247,16 +247,16 @@ WHERE NOT EXISTS (
     SELECT DATEADD(WEEK, -n, @lunes_demo) AS inicio_semana
     FROM (VALUES (0), (1), (2), (3), (4), (5)) AS v(n)
 ), Sesiones AS (
-    SELECT @id_carlos_demo AS persona_id, 1 AS dia_offset, 75 AS minutos
-    UNION ALL SELECT @id_carlos_demo, 3, 75
-    UNION ALL SELECT @id_maria_demo, 1, 60
-    UNION ALL SELECT @id_maria_demo, 3, 60
-    UNION ALL SELECT @id_jorge_demo, 1, 75
+    SELECT @id_carlos_demo AS persona_id, 1 AS dia_offset, 75 AS minutos, 'Caminata parque' AS tipo_actividad
+    UNION ALL SELECT @id_carlos_demo, 3, 75, 'Gimnasio'
+    UNION ALL SELECT @id_maria_demo, 1, 60, 'Caminata ciudad'
+    UNION ALL SELECT @id_maria_demo, 3, 60, 'Ejercicio en casa'
+    UNION ALL SELECT @id_jorge_demo, 1, 75, 'Fútbol'
 )
 INSERT INTO sesion_fisica (persona_id, fecha_hora, tipo_actividad, duracion_minutos, origen, estado)
 SELECT s.persona_id,
        DATEADD(HOUR, 7, DATEADD(DAY, s.dia_offset, CAST(w.inicio_semana AS DATETIME2))),
-       'Caminata', s.minutos, 'Autorreporte', 'VALIDO'
+       s.tipo_actividad, s.minutos, 'Autorreporte', 'VALIDO'
 FROM Sesiones s
 CROSS JOIN Semanas w
 WHERE NOT EXISTS (

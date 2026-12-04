@@ -98,7 +98,7 @@ CREATE TABLE sesion_fisica (
     sesion_id        INT IDENTITY(1,1) PRIMARY KEY,
     persona_id       INT NOT NULL REFERENCES persona(persona_id),
     fecha_hora       DATETIME2 NOT NULL,
-    tipo_actividad   VARCHAR(40) NOT NULL CHECK (tipo_actividad IN ('Caminata', 'Ejercicio', 'Deporte', 'Otro')),
+    tipo_actividad   VARCHAR(40) NOT NULL CHECK (tipo_actividad IN ('Caminata parque', 'Caminata ciudad', 'Ejercicio en casa', 'Gimnasio', 'Fútbol', 'Natación', 'Vóley', 'Otro')),
     duracion_minutos INT NOT NULL CHECK (duracion_minutos > 0),
     origen           VARCHAR(25) NOT NULL CHECK (origen IN ('Autorreporte', 'Dispositivo', 'Otro')),
     estado           VARCHAR(20) NOT NULL DEFAULT 'VALIDO' CHECK (estado IN ('VALIDO', 'ANULADO'))

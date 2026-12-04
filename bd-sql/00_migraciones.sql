@@ -100,3 +100,61 @@ END
 ELSE
     PRINT '[migracion] ck_resultado_origen por factor ya existe';
 GO
+
+-- ---------------------------------------------------------------------------
+-- M3. sesion_fisica.tipo_actividad: ampliar catálogo de actividades físicas
+--     para alinear el OLTP con el dropdown de la app y DIM_SECCION_FISICA.
+-- ---------------------------------------------------------------------------
+IF NOT EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE name = 'ck_sesion_fisica_tipo'
+      AND parent_object_id = OBJECT_ID('dbo.sesion_fisica')
+      AND definition LIKE '%Caminata parque%'
+)
+BEGIN
+    DECLARE @ck_actividad_name SYSNAME;
+    SELECT TOP 1 @ck_actividad_name = cc.name
+    FROM sys.check_constraints cc
+    WHERE cc.parent_object_id = OBJECT_ID('dbo.sesion_fisica')
+      AND cc.definition LIKE '%tipo_actividad%';
+
+    IF @ck_actividad_name IS NOT NULL
+    BEGIN
+        EXEC('ALTER TABLE dbo.sesion_fisica DROP CONSTRAINT [' + @ck_actividad_name + ']');
+        PRINT '[migracion] constraint antiguo de sesion_fisica.tipo_actividad eliminado: ' + @ck_actividad_name;
+    END
+
+    UPDATE dbo.sesion_fisica
+    SET tipo_actividad = CASE tipo_actividad
+        WHEN 'Caminata'  THEN 'Caminata parque'
+        WHEN 'Ejercicio' THEN 'Ejercicio en casa'
+        WHEN 'Deporte'   THEN 'Fútbol'
+        WHEN 'Caminata parque'   THEN 'Caminata parque'
+        WHEN 'Caminata ciudad'   THEN 'Caminata ciudad'
+        WHEN 'Ejercicio en casa' THEN 'Ejercicio en casa'
+        WHEN 'Gimnasio'          THEN 'Gimnasio'
+        WHEN 'Fútbol'            THEN 'Fútbol'
+        WHEN 'Natación'          THEN 'Natación'
+        WHEN 'Vóley'             THEN 'Vóley'
+        WHEN 'Otro'              THEN 'Otro'
+        ELSE 'Otro'
+    END;
+
+    ALTER TABLE dbo.sesion_fisica
+        ADD CONSTRAINT ck_sesion_fisica_tipo CHECK (
+            tipo_actividad IN (
+                'Caminata parque',
+                'Caminata ciudad',
+                'Ejercicio en casa',
+                'Gimnasio',
+                'Fútbol',
+                'Natación',
+                'Vóley',
+                'Otro'
+            )
+        );
+    PRINT '[migracion] ck_sesion_fisica_tipo creado con el nuevo catálogo de actividades';
+END
+ELSE
+    PRINT '[migracion] ck_sesion_fisica_tipo actualizado ya existe';
+GO

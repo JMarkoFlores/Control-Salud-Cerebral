@@ -19,7 +19,7 @@ export const HabitosTitular: React.FC = () => {
   // Forms
   const [formFisica, setFormFisica] = useState({
     fecha_hora: getLocalDatetimeString(),
-    tipo_actividad: 'Caminata',
+    tipo_actividad: 'Caminata parque',
     duracion_minutos: 30,
     origen: 'Autorreporte',
   });
@@ -532,10 +532,14 @@ export const HabitosTitular: React.FC = () => {
                   onChange={(e) => setFormFisica({ ...formFisica, tipo_actividad: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-health-petroleo"
                 >
-                  <option value="Caminata">Caminata (Parque / Ciudad)</option>
-                  <option value="Ejercicio">Ejercicio en casa / Gimnasio</option>
-                  <option value="Deporte">Deporte (Fútbol, Natación, Ciclismo)</option>
-                  <option value="Otro">Otro esfuerzo físico</option>
+                  <option value="Caminata parque">Caminata parque</option>
+                  <option value="Caminata ciudad">Caminata ciudad</option>
+                  <option value="Ejercicio en casa">Ejercicio en casa</option>
+                  <option value="Gimnasio">Gimnasio</option>
+                  <option value="Fútbol">Fútbol</option>
+                  <option value="Natación">Natación</option>
+                  <option value="Vóley">Vóley</option>
+                  <option value="Otro">Otro</option>
                 </select>
               </div>
 

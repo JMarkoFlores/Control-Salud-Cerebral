@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { TIPOS_ACTIVIDAD_FISICA, TipoActividadFisica } from '../config/constants';
 import { HabitoRepository } from '../repositories/habito.repository';
 import { EvaluacionService } from '../services/evaluacion.service';
 import { AlertaService } from '../services/alerta.service';
@@ -94,10 +95,20 @@ export class HabitoController {
         return;
       }
 
+      if (typeof tipo_actividad !== 'string' || !(TIPOS_ACTIVIDAD_FISICA as readonly string[]).includes(tipo_actividad)) {
+        res.status(400).json({
+          success: false,
+          error: {
+            message: `Tipo de actividad no válido. Valores permitidos: ${TIPOS_ACTIVIDAD_FISICA.join(', ')}.`,
+          },
+        });
+        return;
+      }
+
       const sesionId = await this.habitoRepo.insertSesionFisica({
         persona_id: personaId,
         fecha_hora,
-        tipo_actividad,
+        tipo_actividad: tipo_actividad as TipoActividadFisica,
         duracion_minutos: parseInt(duracion_minutos, 10),
         origen: origen || 'Autorreporte',
       });

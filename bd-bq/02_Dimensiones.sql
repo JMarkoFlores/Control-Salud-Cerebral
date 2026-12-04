@@ -165,7 +165,16 @@ WITH catalogo AS (
          'SEMANAL' AS periodicidad,
          tipo_seccion_fisica,
          'MINUTOS' AS unidad_medida
-  FROM UNNEST(['Caminata', 'Ejercicio', 'Deporte', 'Otro']) AS tipo_seccion_fisica
+  FROM UNNEST([
+    'Caminata parque',
+    'Caminata ciudad',
+    'Ejercicio en casa',
+    'Gimnasio',
+    'Fútbol',
+    'Natación',
+    'Vóley',
+    'Otro'
+  ]) AS tipo_seccion_fisica
 )
 SELECT ROW_NUMBER() OVER (ORDER BY id_seccion_fisica) AS key_seccion_fisica,
        periodicidad,

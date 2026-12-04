@@ -1,4 +1,5 @@
 import { getPool, sql } from '../config/database';
+import { TipoActividadFisica } from '../config/constants';
 import { parseToDate, formatToSqlDateTime } from '../utils/dateUtils';
 
 export class HabitoRepository {
@@ -121,7 +122,7 @@ export class HabitoRepository {
   async insertSesionFisica(data: {
     persona_id: number;
     fecha_hora: string;
-    tipo_actividad: 'Caminata' | 'Ejercicio' | 'Deporte' | 'Otro';
+    tipo_actividad: TipoActividadFisica;
     duracion_minutos: number;
     origen: 'Autorreporte' | 'Dispositivo' | 'Otro';
   }): Promise<number> {

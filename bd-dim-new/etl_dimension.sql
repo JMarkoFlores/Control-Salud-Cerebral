@@ -61,9 +61,13 @@ SELECT CONVERT(NVARCHAR(40), UPPER(t.tipo_seccion_fisica) COLLATE DATABASE_DEFAU
        t.tipo_seccion_fisica,
        N'MINUTOS' AS unidad_medida
 FROM (VALUES
-    (N'Caminata'),
-    (N'Ejercicio'),
-    (N'Deporte'),
+    (N'Caminata parque'),
+    (N'Caminata ciudad'),
+    (N'Ejercicio en casa'),
+    (N'Gimnasio'),
+    (N'Fútbol'),
+    (N'Natación'),
+    (N'Vóley'),
     (N'Otro')
 ) AS t(tipo_seccion_fisica);
 GO
@@ -315,7 +319,14 @@ INNER JOIN [dbo].[v_PersonasETL] AS p
 INNER JOIN [prevencion_cognitiva_mart].[dbo].[DIM_TIEMPO] AS t
     ON t.id_tiempo = CONVERT(DATE, s.fecha_hora)
 INNER JOIN [prevencion_cognitiva_mart].[dbo].[DIM_SECCION_FISICA] AS dsf
-    ON dsf.id_seccion_fisica COLLATE DATABASE_DEFAULT = UPPER(s.tipo_actividad) COLLATE DATABASE_DEFAULT
+    ON dsf.id_seccion_fisica COLLATE DATABASE_DEFAULT = UPPER(
+        CASE s.tipo_actividad
+            WHEN 'Caminata'  THEN N'Caminata parque'
+            WHEN 'Ejercicio' THEN N'Ejercicio en casa'
+            WHEN 'Deporte'   THEN N'Fútbol'
+            ELSE s.tipo_actividad
+        END
+    ) COLLATE DATABASE_DEFAULT
 OUTER APPLY (
     SELECT TOP (1) m.meta_id, m.valor_meta, m.unidad, m.vigente
     FROM [dbo].[meta_semanal] AS m
@@ -773,6 +784,19 @@ BEGIN TRY
            estado_registro, fecha_hora_registro, fecha_corte
     FROM [dbo].[v_HechoSeccionFisica]
     ORDER BY fecha_hora_registro ASC, id_sesion ASC;
+
+    DELETE dsf
+    FROM [prevencion_cognitiva_mart].[dbo].[DIM_SECCION_FISICA] AS dsf
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM [dbo].[v_DatosDimSeccionFisica] AS v
+        WHERE v.id_seccion_fisica = dsf.id_seccion_fisica COLLATE DATABASE_DEFAULT
+    )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM [prevencion_cognitiva_mart].[dbo].[FACT_SECCION_FISICA] AS f
+        WHERE f.key_seccion_fisica = dsf.key_seccion_fisica
+    );
 
     ---------------------------------------------------------------------------
     -- HECHO 2: FACT_CONTROL_SOCIAL (1 fila por cada contacto_social)

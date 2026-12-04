@@ -63,7 +63,15 @@ export interface DashboardData {
 export interface SesionFisica {
   sesion_id: number;
   fecha_hora: string;
-  tipo_actividad: 'Caminata' | 'Ejercicio' | 'Deporte' | 'Otro';
+  tipo_actividad:
+    | 'Caminata parque'
+    | 'Caminata ciudad'
+    | 'Ejercicio en casa'
+    | 'Gimnasio'
+    | 'Fútbol'
+    | 'Natación'
+    | 'Vóley'
+    | 'Otro';
   duracion_minutos: number;
   origen: string;
   estado: 'VALIDO' | 'ANULADO';

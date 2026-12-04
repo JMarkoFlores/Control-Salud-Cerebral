@@ -109,3 +109,16 @@ export const ORIGENES_POR_TIPO_CONTROL = {
 
 export type TipoControl = keyof typeof ORIGENES_POR_TIPO_CONTROL;
 export type OrigenResultadoControl = (typeof ORIGENES_POR_TIPO_CONTROL)[TipoControl][number];
+
+export const TIPOS_ACTIVIDAD_FISICA = [
+  'Caminata parque',
+  'Caminata ciudad',
+  'Ejercicio en casa',
+  'Gimnasio',
+  'Fútbol',
+  'Natación',
+  'Vóley',
+  'Otro',
+] as const;
+
+export type TipoActividadFisica = (typeof TIPOS_ACTIVIDAD_FISICA)[number];

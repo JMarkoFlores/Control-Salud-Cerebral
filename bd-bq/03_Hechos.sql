@@ -18,7 +18,14 @@ WITH sesion_con_meta AS (
          s.persona_id,
          s.fecha_hora,
          DATE(s.fecha_hora) AS fecha_registro,
-         UPPER(s.tipo_actividad) AS id_seccion_fisica,
+         UPPER(
+           CASE s.tipo_actividad
+             WHEN 'Caminata'  THEN 'Caminata parque'
+             WHEN 'Ejercicio' THEN 'Ejercicio en casa'
+             WHEN 'Deporte'   THEN 'Fútbol'
+             ELSE s.tipo_actividad
+           END
+         ) AS id_seccion_fisica,
          s.duracion_minutos,
          s.estado,
          m.meta_id,
