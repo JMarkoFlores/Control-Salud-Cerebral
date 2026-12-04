@@ -31,7 +31,7 @@ Ninguna fase se cierra sin completar su **gate de documentación**.
 | [08-disparo-manual.md](08-disparo-manual.md) | Botón, endpoints, polling y errores | F6 |
 | [09-operacion-runbook.md](09-operacion-runbook.md) | Ejecución, logs, reintentos y rotación | F4/F7 |
 | [10-pruebas-aceptacion.md](10-pruebas-aceptacion.md) | Casos de prueba y evidencias | F3/F7 |
-| [11-migracion-legado.md](11-migracion-legado.md) | Retiro de `db-mart-init` y `bd-dim-sql` | F7 |
+| [11-migracion-legado.md](11-migracion-legado.md) | Retiro de `db-mart-init` y scripts T-SQL legados | F7 |
 | [12-costos.md](12-costos.md) | Free tier y control de costos | F0 |
 | [13-seguridad.md](13-seguridad.md) | Secretos, IAM y datos de salud | F0/F1/F5 |
 | [14-plan-implementacion.md](14-plan-implementacion.md) | Plan completo usado para implementar el repositorio | F0–F7 |

@@ -329,7 +329,7 @@ No compartas dominios: las apps usan `/api` para backends distintos. No publique
 - `msnodesqlv8` sigue como dependencia opcional; en el servidor se usa autenticación SQL.
 - El dashboard solo lee las vistas `bi.*`; `bi-reader` no debe leer `DIM_PERSONA`.
 - El ETL es idempotente: dimensiones con `MERGE`, hechos con reemplazo atómico.
-- Los scripts T-SQL de `bd-dim-sql/` quedan como legado; los vigentes están en `bd-bq/`.
+- Los scripts T-SQL del modelo anterior se eliminaron; los vigentes están en `bd-bq/`.
 
 ### 6.9 Seguridad
 
@@ -405,7 +405,6 @@ Control-Salud-Cerebral/
 │   ├── tailwind.config.js
 │   └── vite.config.ts
 ├── bd-bq/                         # Data Mart BigQuery: 00 datasets, 01 DDL, 02 dims, 03 hechos, 04 vistas, 05 validación
-├── bd-dim-sql/                    # LEGADO T-SQL del Data Mart (referencia, no se ejecuta)
 ├── etl-extract/                   # Servicio de extracción NDJSON de solo lectura (Dokploy)
 ├── etl/                           # Cloud Run Job que carga el Data Mart en BigQuery
 ├── infra/                         # Scripts gcloud: setup, deploy del job y Scheduler

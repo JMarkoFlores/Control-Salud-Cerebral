@@ -439,7 +439,7 @@ Checklist final:
 - **Dashboard BI:** volver a la imagen anterior o `DATA_SOURCE=mock` para una demo. Los datos de BigQuery no se pierden.
 - **Job ETL:** desplegar una imagen anterior con `gcloud run jobs update etl-mart --image=<imagen-anterior> --region=us-central1`.
 - **OLTP:** `db-init` solo gestiona el OLTP; no hay `db-mart-init`.
-- **Mart SQL Server legado:** restaurar `db-mart-init`/`bd-dim-sql` desde Git solo si realmente se necesita volver atrás; documentar la causa.
+- **Mart SQL Server legado:** restaurar `db-mart-init` y los scripts T-SQL desde el historial de Git solo si realmente se necesita volver atrás; documentar la causa.
 
 ---
 

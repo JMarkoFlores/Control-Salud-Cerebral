@@ -1,6 +1,6 @@
 -- =============================================================================
 -- G1 | BIGQUERY 01. DDL DEL DATA MART (7 DIMENSIONES Y 3 HECHOS 1-A-1)
--- Modelo alineado con bd-dim-new/:
+-- Modelo 1-a-1 con el OLTP:
 --   7 Dimensiones:
 --     D1. DIM_PERSONA
 --     D2. DIM_TIEMPO

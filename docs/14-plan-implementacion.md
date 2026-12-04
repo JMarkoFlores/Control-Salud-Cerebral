@@ -83,7 +83,7 @@ Toda la documentación nueva vive en `docs/`. Cada documento debe enlazarse desd
 | `docs/08-disparo-manual.md` | Flujo del botón, endpoints, polling, errores y permisos | F6 |
 | `docs/09-operacion-runbook.md` | Ejecutar ETL, ver logs, reintentar, rotar token/clave, incidentes | F4, F7 |
 | `docs/10-pruebas-aceptacion.md` | Casos de prueba, evidencias, resultados esperados | F3, F7 |
-| `docs/11-migracion-legado.md` | Qué se retira (`db-mart-init`, `bd-dim-sql`), transición y rollback | F7 |
+| `docs/11-migracion-legado.md` | Qué se retira (`db-mart-init`, scripts T-SQL legados), transición y rollback | F7 |
 | `docs/12-costos.md` | Free tier, presupuesto, límites, control de costos | F0 |
 | `docs/13-seguridad.md` | Secretos, IAM, datos de salud, rotación, mínimo privilegio | F0, F1, F5 |
 | `docs/plantillas/plantilla-fase.md` | Plantilla para documentar cada fase | F0 |
@@ -295,7 +295,7 @@ Copiar esta plantilla al final de cada fase y completarla antes de avanzar.
 - [ ] Sin secretos
 ```
 
-> **Al terminar F2:** actualizar `docs/02-bigquery-modelo.md` con el DDL final y las diferencias respecto de `bd-dim-sql`.
+> **Al terminar F2:** actualizar `docs/02-bigquery-modelo.md` con el DDL final y las diferencias respecto del modelo T-SQL anterior.
 
 ---
 
@@ -445,7 +445,7 @@ Copiar esta plantilla al final de cada fase y completarla antes de avanzar.
 2. Cambiar `DATA_SOURCE=bigquery` y verificar el dashboard.
 3. Quitar `db-mart-init` del compose y `init_mart` de `deploy/init.sh`.
 4. Reemplazar `deploy/bi-login.sql` por `etl-login.sql`.
-5. Marcar `bd-dim-sql/` como legado.
+5. Eliminar los scripts T-SQL legados del repositorio.
 6. Actualizar `README.md` raíz y `docs/README.md`.
 7. Ejecutar pruebas finales y registrar evidencias.
 8. Revisar costos y presupuesto.

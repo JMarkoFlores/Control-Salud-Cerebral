@@ -1,6 +1,6 @@
 # `bd-bq` — SQL del Data Mart en BigQuery
 
-> **Propósito:** scripts GoogleSQL que reemplazan a `bd-dim-sql`.
+> **Propósito:** scripts GoogleSQL del Data Mart en BigQuery.
 > **Orden:** `00_setup.sh` crea los datasets (`00_datasets.sql`). El job `etl-mart` ejecuta `01` → `05`.
 > **Última actualización:** 2026-12-02.
 

@@ -67,7 +67,7 @@ base64 -w0 sa-bi-reader.json
 
 - Mantener la imagen anterior de `bi-backend` con `DATA_SOURCE=sqlserver` hasta validar BigQuery.
 - Si se retiró `db-mart-init`, volver a incluirlo temporalmente solo si se necesita el Mart SQL Server.
-- No borrar `bd-dim-sql/`; queda como referencia.
+- Los scripts T-SQL legados ya no están en el repositorio; si se necesita el rollback, recuperarlos desde el historial de Git.
 
 ## Checklist de cierre de F1/F5/F6
 
