@@ -237,7 +237,8 @@ SELECT c.key_persona, c.sexo, c.estado_persona,
          WHEN c.porcentaje_calculado > 0 THEN 'REGULAR'
          ELSE 'MALO'
        END AS estado_indicador,
-       IF(c.denominador > 0 AND c.factores_evaluados = c.denominador, 1, 0) AS es_evaluable,
+       -- Evaluable si hay factores previstos y ninguno quedó pendiente de validación.
+       IF(c.denominador > 0 AND c.factores_pendientes = 0, 1, 0) AS es_evaluable,
        IF(c.fin_periodo < c.fecha_corte, 1, 0) AS periodo_cerrado
 FROM Calculo AS c;
 
