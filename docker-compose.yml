@@ -53,6 +53,7 @@ services:
       ETL_DB_DATABASE: ${DB_DATABASE:-prevencion_cognitiva_oltp}
       ETL_DB_USER: ${ETL_DB_USER:-etl_reader}
       ETL_DB_PASSWORD: ${ETL_DB_PASSWORD:?define ETL_DB_PASSWORD}
+      ETL_DB_REQUEST_TIMEOUT: ${ETL_DB_REQUEST_TIMEOUT:-900000}
       ETL_DB_ENCRYPT: "true"
       ETL_DB_TRUST_SERVER_CERTIFICATE: "true"
       EXTRACT_TOKEN: ${EXTRACT_TOKEN:?define EXTRACT_TOKEN}

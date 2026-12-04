@@ -64,6 +64,7 @@ Resultado esperado: una línea JSON por fila. Sin token: HTTP 401. Token incorre
 - Servicio `etl-extract` en `docker-compose.yml`.
 - Dominio HTTPS en Dokploy hacia `etl-extract:4100`.
 - No publicar 1433.
+- Compose define `ETL_DB_REQUEST_TIMEOUT` en 900000 ms para permitir extracción de tablas grandes.
 
 ## Troubleshooting
 
