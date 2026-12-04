@@ -879,6 +879,13 @@ SET @seed_earliest_event_date = DATEADD(DAY, -35, @seed_target_week_end);
 BEGIN TRY
     BEGIN TRANSACTION;
 
+    -- Las confirmaciones P-DEMO no alimentan los hechos del dashboard. Limpia
+    -- solo esos datos sintéticos, que inflan innecesariamente la extracción ETL.
+    DELETE c
+    FROM confirmacion_diaria AS c
+    JOIN persona AS p ON p.persona_id = c.persona_id
+    WHERE p.codigo_interno LIKE 'P-DEMO-%';
+
     CREATE TABLE #SeedLocations (
         location_order TINYINT NOT NULL PRIMARY KEY,
         distrito VARCHAR(80) NOT NULL UNIQUE,
@@ -1122,36 +1129,6 @@ BEGIN TRY
           SELECT 1 FROM contacto_social AS c
           WHERE c.persona_id = p.persona_id AND c.fecha_hora = x.fecha_hora
       );
-
-    ;WITH EventDays AS (
-        SELECT DISTINCT s.persona_id, CAST(s.fecha_hora AS DATE) AS fecha, 'ACTIVIDAD_FISICA' AS habito
-        FROM sesion_fisica AS s JOIN #SeedPopulation AS p ON p.persona_id = s.persona_id
-        JOIN #SeedWeeks AS w ON DATEADD(DAY, -(DATEDIFF(DAY, CONVERT(DATE, '19000101', 112), CAST(s.fecha_hora AS DATE)) % 7), CAST(s.fecha_hora AS DATE)) = w.inicio_semana
-        WHERE s.estado = 'VALIDO'
-        UNION
-        SELECT DISTINCT c.persona_id, CAST(c.fecha_hora AS DATE), 'CONTACTO_SOCIAL'
-        FROM contacto_social AS c JOIN #SeedPopulation AS p ON p.persona_id = c.persona_id
-        JOIN #SeedWeeks AS w ON DATEADD(DAY, -(DATEDIFF(DAY, CONVERT(DATE, '19000101', 112), CAST(c.fecha_hora AS DATE)) % 7), CAST(c.fecha_hora AS DATE)) = w.inicio_semana
-        WHERE c.estado = 'VALIDO'
-    )
-    INSERT INTO confirmacion_diaria (persona_id, fecha, habito, estado_confirmacion, fecha_confirmacion)
-    SELECT e.persona_id, e.fecha, e.habito, 'CONFIRMADO_CON_REGISTRO', DATEADD(HOUR, 21, CAST(e.fecha AS DATETIME2))
-    FROM EventDays AS e
-    WHERE NOT EXISTS (
-        SELECT 1 FROM confirmacion_diaria AS c
-        WHERE c.persona_id = e.persona_id AND c.fecha = e.fecha AND c.habito = e.habito
-    );
-
-    -- Los eventos sintéticos empiezan martes y usan días alternos; lunes queda sin actividad.
-    INSERT INTO confirmacion_diaria (persona_id, fecha, habito, estado_confirmacion, fecha_confirmacion)
-    SELECT p.persona_id, w.inicio_semana, h.habito, 'CONFIRMADO_SIN_ACTIVIDAD', DATEADD(HOUR, 21, CAST(w.inicio_semana AS DATETIME2))
-    FROM #SeedPopulation AS p
-    CROSS JOIN #SeedWeeks AS w
-    CROSS JOIN (VALUES ('ACTIVIDAD_FISICA'), ('CONTACTO_SOCIAL')) AS h(habito)
-    WHERE NOT EXISTS (
-        SELECT 1 FROM confirmacion_diaria AS c
-        WHERE c.persona_id = p.persona_id AND c.fecha = w.inicio_semana AND c.habito = h.habito
-    );
 
     CREATE TABLE #SeedMonths (
         month_offset INT NOT NULL PRIMARY KEY,
