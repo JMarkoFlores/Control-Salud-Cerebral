@@ -59,11 +59,10 @@ app.get('/v1/extract/:tabla', limiter, authorize, async (req: Request, res: Resp
     request = pool.request();
     request.stream = true;
 
+    // ponytail: escribir sin backpressure propio (buffer de Node soporta el
+    // tamaño del piloto); el pause/resume previo detenía el flujo tras ~1.8k filas.
     request.on('row', (row: Record<string, unknown>) => {
-      if (!res.write(`${JSON.stringify(row)}\n`)) {
-        request?.pause();
-        res.once('drain', () => request?.resume());
-      }
+      res.write(`${JSON.stringify(row)}\n`);
     });
     request.on('error', (error: Error) => {
       console.error(`[etl-extract] Error extrayendo ${table}:`, error.message);
