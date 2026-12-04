@@ -130,6 +130,29 @@ export interface WeeklyRow extends BaseIndicatorRow {
   unidad_medida: string;
 }
 
+export interface ActividadTipoRow {
+  key_persona: number;
+  sexo: string;
+  estado_persona: string;
+  pais: string;
+  departamento: string;
+  provincia: string;
+  distrito: string;
+  periodo: string;
+  fin_periodo: string;
+  anio: number;
+  semana: number;
+  edad: number;
+  grupo_edad: string;
+  en_rango_edad: number;
+  id_seccion_fisica: string;
+  tipo_seccion_fisica: string;
+  minutos_realizados: number;
+  porcentaje_participacion: number | null;
+  periodo_cerrado: number;
+  fecha_corte: string;
+}
+
 export interface FcmRow extends BaseIndicatorRow {
   codigo_indicador: 'FCM';
   anio: number;
@@ -252,6 +275,7 @@ export interface DashboardRepository {
   getMeta(): Promise<MetaInfo>;
   getFilterOptions(filters: Filters): Promise<FilterOptions>;
   getWeeklyRows(filters: Filters): Promise<WeeklyRow[]>;
+  getActividadPorTipo(filters: Filters): Promise<ActividadTipoRow[]>;
   getFcmRows(filters: Filters): Promise<FcmRow[]>;
   getControlRows(filters: Filters): Promise<ControlRow[]>;
   getIndicatorRows(filters: Filters): Promise<IndicatorRow[]>;

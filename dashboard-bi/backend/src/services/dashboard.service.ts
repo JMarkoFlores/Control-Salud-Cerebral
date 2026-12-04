@@ -1,4 +1,5 @@
 import {
+  ActividadTipoRow,
   ChartSpec,
   ControlRow,
   DashboardRepository,
@@ -310,6 +311,62 @@ function weeklyTable(
   return { id, title, columns, rows: data, note };
 }
 
+function actividadPorTipoChart(rows: ActividadTipoRow[]): ChartSpec {
+  const byType = new Map<string, number>();
+  for (const row of rows) {
+    byType.set(
+      row.tipo_seccion_fisica,
+      (byType.get(row.tipo_seccion_fisica) ?? 0) + Number(row.minutos_realizados)
+    );
+  }
+  const data: unknown[][] = [['Tipo de actividad', 'Minutos']];
+  for (const [tipo, minutos] of Array.from(byType.entries()).sort((a, b) => b[1] - a[1])) {
+    data.push([tipo, round(minutos, 0)]);
+  }
+  return {
+    id: 'actividad-tipo',
+    title: 'Minutos por tipo de actividad',
+    type: 'BarChart',
+    data,
+    options: {
+      colors: [PALETTE[0]],
+      legend: { position: 'none' },
+      chartArea: { left: 150, top: 8, width: '60%', height: '85%' },
+      hAxis: { title: 'Minutos', viewWindow: { min: 0 } },
+      vAxis: { textStyle: { fontSize: 10 } }
+    }
+  };
+}
+
+function actividadPorTipoTable(rows: ActividadTipoRow[]): TableSpec {
+  const columns: TableColumn[] = [
+    { key: 'participante', label: 'Participante', type: 'participant' },
+    { key: 'semana', label: 'Semana' },
+    { key: 'tipo', label: 'Tipo de actividad' },
+    { key: 'minutos', label: 'Minutos', type: 'number' },
+    { key: 'participacion', label: '% del total', type: 'percent' }
+  ];
+  const data = [...rows]
+    .sort((a, b) =>
+      a.periodo === b.periodo
+        ? a.key_persona - b.key_persona
+        : b.periodo.localeCompare(a.periodo)
+    )
+    .map((row) => ({
+      participante: row.key_persona,
+      semana: formatWeekLabel(row.periodo),
+      tipo: row.tipo_seccion_fisica,
+      minutos: row.minutos_realizados,
+      participacion: row.porcentaje_participacion
+    }));
+  return {
+    id: 'detalle-actividad-tipo',
+    title: 'Detalle por tipo de actividad',
+    columns,
+    rows: data
+  };
+}
+
 export class DashboardService {
   private readonly cache: TtlCache<DashboardResponse>;
 
@@ -492,9 +549,11 @@ export class DashboardService {
   }
 
   private async buildActividad(filters: Filters, meta: MetaInfo): Promise<DashboardResponse> {
-    let weekly = (await this.repository.getWeeklyRows(filters)).filter(
-      (row) => row.codigo_indicador === 'CAF'
-    );
+    const [weeklyAll, tiposActividad] = await Promise.all([
+      this.repository.getWeeklyRows(filters),
+      this.repository.getActividadPorTipo(filters)
+    ]);
+    let weekly = weeklyAll.filter((row) => row.codigo_indicador === 'CAF');
     weekly = this.applyWeeklyViewFilters(weekly, filters);
 
     const result = aggregate(weekly, 'CAF');
@@ -533,10 +592,14 @@ export class DashboardService {
       ),
       distributionChart('estados-caf', 'Distribución de estados CAF', weekly),
       barByDistrict('caf-distrito', 'CAF por distrito', weekly, 'CAF'),
-      columnByAgeSex('caf-edad-sexo', 'CAF por edad y sexo', weekly, 'CAF')
+      columnByAgeSex('caf-edad-sexo', 'CAF por edad y sexo', weekly, 'CAF'),
+      actividadPorTipoChart(tiposActividad)
     ];
 
-    const tables = [weeklyTable('detalle-caf', 'Detalle semanal de actividad física', weekly, 'M1', 'M2', 'CAF')];
+    const tables = [
+      weeklyTable('detalle-caf', 'Detalle semanal de actividad física', weekly, 'M1', 'M2', 'CAF'),
+      actividadPorTipoTable(tiposActividad)
+    ];
 
     return this.baseResponse('actividad', meta, filters, narrative, kpis, charts, tables);
   }

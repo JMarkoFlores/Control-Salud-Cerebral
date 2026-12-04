@@ -279,3 +279,70 @@ SELECT r.periodo, r.fin_periodo, r.periodicidad, r.codigo_indicador,
        r.numerador, r.denominador,
        ROUND(SAFE_DIVIDE(100.0 * r.numerador, NULLIF(r.denominador, 0)), 2) AS porcentaje
 FROM Resumen AS r;
+
+CREATE OR REPLACE VIEW `{{PROJECT_ID}}.{{BI}}.v_ActividadPorTipo` AS
+WITH Sesiones AS (
+  SELECT p.key_persona, p.sexo, p.estado AS estado_persona,
+         u.key_ubicacion, u.pais, u.departamento, u.provincia, u.ciudad, u.distrito,
+         p.fecha_nacimiento,
+         DATE_TRUNC(t.id_tiempo, ISOWEEK) AS periodo,
+         dsf.id_seccion_fisica,
+         dsf.tipo_seccion_fisica,
+         SUM(f.duracion_minutos) AS minutos_realizados,
+         MAX(f.fecha_corte) AS fecha_corte
+  FROM `{{PROJECT_ID}}.{{MART}}.FACT_SECCION_FISICA` AS f
+  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_PERSONA` AS p
+    ON p.key_persona = f.key_persona
+  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_TIEMPO` AS t
+    ON t.key_tiempo = f.key_tiempo
+  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_UBICACION` AS u
+    ON u.key_ubicacion = f.key_ubicacion
+  JOIN `{{PROJECT_ID}}.{{MART}}.DIM_SECCION_FISICA` AS dsf
+    ON dsf.key_seccion_fisica = f.key_seccion_fisica
+  WHERE f.estado_registro = 'VALIDO'
+  GROUP BY p.key_persona, p.sexo, p.estado,
+           u.key_ubicacion, u.pais, u.departamento, u.provincia, u.ciudad, u.distrito,
+           p.fecha_nacimiento, DATE_TRUNC(t.id_tiempo, ISOWEEK),
+           dsf.id_seccion_fisica, dsf.tipo_seccion_fisica
+),
+Totales AS (
+  SELECT key_persona, periodo, SUM(minutos_realizados) AS minutos_semana
+  FROM Sesiones
+  GROUP BY key_persona, periodo
+),
+Calculo AS (
+  SELECT s.*,
+         DATE_ADD(s.periodo, INTERVAL 6 DAY) AS fin_periodo,
+         DATE_DIFF(
+           IF(DATE_ADD(s.periodo, INTERVAL 6 DAY) < s.fecha_corte,
+              DATE_ADD(s.periodo, INTERVAL 6 DAY),
+              s.fecha_corte),
+           s.fecha_nacimiento,
+           YEAR
+         ) AS edad,
+         SAFE_DIVIDE(100.0 * s.minutos_realizados, t.minutos_semana) AS porcentaje_participacion
+  FROM Sesiones AS s
+  JOIN Totales AS t
+    USING (key_persona, periodo)
+)
+SELECT c.key_persona, c.sexo, c.estado_persona,
+       c.key_ubicacion, c.pais, c.departamento, c.provincia, c.ciudad, c.distrito,
+       c.periodo, c.fin_periodo,
+       EXTRACT(YEAR FROM c.periodo) AS anio,
+       EXTRACT(ISOWEEK FROM c.periodo) AS semana,
+       c.edad,
+       CASE
+         WHEN c.edad BETWEEN 30 AND 39 THEN '30-39'
+         WHEN c.edad BETWEEN 40 AND 49 THEN '40-49'
+         WHEN c.edad BETWEEN 50 AND 59 THEN '50-59'
+         WHEN c.edad BETWEEN 60 AND 65 THEN '60-65'
+         ELSE 'FUERA_RANGO'
+       END AS grupo_edad,
+       IF(c.edad BETWEEN 30 AND 65, 1, 0) AS en_rango_edad,
+       c.id_seccion_fisica,
+       c.tipo_seccion_fisica,
+       c.minutos_realizados,
+       ROUND(c.porcentaje_participacion, 2) AS porcentaje_participacion,
+       IF(c.fin_periodo < c.fecha_corte, 1, 0) AS periodo_cerrado,
+       c.fecha_corte
+FROM Calculo AS c;

@@ -1,5 +1,6 @@
 import sql from 'mssql';
 import {
+  ActividadTipoRow,
   ControlRow,
   DashboardRepository,
   FcmRow,
@@ -248,6 +249,11 @@ export class SqlServerRepository implements DashboardRepository {
 
   getWeeklyRows(filters: Filters): Promise<WeeklyRow[]> {
     return this.query<WeeklyRow>(WEEKLY_VIEW, filters, 'week');
+  }
+
+  // El modelo legado en SQL Server no tiene DIM_SECCION_FISICA.
+  async getActividadPorTipo(_filters: Filters): Promise<ActividadTipoRow[]> {
+    return [];
   }
 
   getFcmRows(filters: Filters): Promise<FcmRow[]> {

@@ -35,7 +35,9 @@ export const VIEW_LAYOUTS: Record<ViewId, ViewCell[]> = {
     { span: 4, kind: 'chart', id: 'estados-caf' },
     { span: 3, kind: 'chart', id: 'caf-distrito' },
     { span: 3, kind: 'chart', id: 'caf-edad-sexo' },
-    { span: 6, kind: 'table', id: 'detalle-caf' }
+    { span: 6, kind: 'table', id: 'detalle-caf' },
+    { span: 6, kind: 'chart', id: 'actividad-tipo' },
+    { span: 6, kind: 'table', id: 'detalle-actividad-tipo' }
   ],
   contacto: [
     { span: 8, kind: 'chart', id: 'dias-semana' },

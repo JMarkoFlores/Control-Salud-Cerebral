@@ -65,6 +65,22 @@ test('Actividad y Contacto cargan todas las semanas cerradas del mes', async () 
   }
 });
 
+test('Actividad muestra el desglose por tipo de actividad física', async () => {
+  const response = await load('actividad');
+  const chart = response.charts.find((item) => item.id === 'actividad-tipo');
+  assert.ok(chart);
+  assert.ok(chart.data.length > 1, 'debe incluir al menos un tipo de actividad');
+
+  const table = response.tables.find((item) => item.id === 'detalle-actividad-tipo');
+  assert.ok(table);
+  assert.ok(table.rows.length > 0);
+  assert.ok(
+    table.rows.every((row) =>
+      ['Caminata parque', 'Gimnasio', 'Fútbol'].includes(String(row.tipo))
+    )
+  );
+});
+
 test('Los gráficos semanales conservan nulos cuando el hábito no tiene meta', async () => {
   const meta = await repository.getMeta();
   const filters = defaultFiltersForView('actividad', meta);
@@ -122,8 +138,8 @@ test('Las seis vistas entregan los gráficos y tablas requeridos', async () => {
       tables: ['resumen-distrito', 'seguimiento-participante', 'detalle-controles']
     },
     actividad: {
-      charts: ['minutos-semana', 'estados-caf', 'caf-distrito', 'caf-edad-sexo'],
-      tables: ['detalle-caf']
+      charts: ['minutos-semana', 'estados-caf', 'caf-distrito', 'caf-edad-sexo', 'actividad-tipo'],
+      tables: ['detalle-caf', 'detalle-actividad-tipo']
     },
     contacto: {
       charts: ['dias-semana', 'estados-ccs', 'ccs-distrito', 'ccs-edad-sexo'],

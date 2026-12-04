@@ -1,6 +1,7 @@
 import { BigQuery } from '@google-cloud/bigquery';
 import { env } from '../config/env';
 import {
+  ActividadTipoRow,
   ControlRow,
   DashboardRepository,
   FcmRow,
@@ -253,6 +254,10 @@ export class BigQueryRepository implements DashboardRepository {
 
   getWeeklyRows(filters: Filters): Promise<WeeklyRow[]> {
     return this.query<WeeklyRow>('v_IndicadoresSemanales', filters, 'week');
+  }
+
+  getActividadPorTipo(filters: Filters): Promise<ActividadTipoRow[]> {
+    return this.query<ActividadTipoRow>('v_ActividadPorTipo', filters, 'week');
   }
 
   getFcmRows(filters: Filters): Promise<FcmRow[]> {

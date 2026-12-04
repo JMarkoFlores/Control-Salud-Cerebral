@@ -1,4 +1,5 @@
 import {
+  ActividadTipoRow,
   ControlRow,
   DashboardRepository,
   FcmRow,
@@ -191,6 +192,43 @@ export class MockRepository implements DashboardRepository {
 
   async getWeeklyRows(filters: Filters): Promise<WeeklyRow[]> {
     return applyFilters(MOCK_WEEKLY, filters, 'week');
+  }
+
+  async getActividadPorTipo(filters: Filters): Promise<ActividadTipoRow[]> {
+    const caf = applyFilters(MOCK_WEEKLY, filters, 'week').filter(
+      (row) => row.codigo_indicador === 'CAF' && row.minutos_realizados != null
+    );
+    const tipos = [
+      { id: 'CAMINATA PARQUE', tipo: 'Caminata parque', share: 0.5 },
+      { id: 'GIMNASIO', tipo: 'Gimnasio', share: 0.3 },
+      { id: 'FÚTBOL', tipo: 'Fútbol', share: 0.2 }
+    ];
+    return caf.flatMap((row) => {
+      const total = Number(row.minutos_realizados ?? 0);
+      if (total <= 0) return [];
+      return tipos.map((tipo) => ({
+        key_persona: row.key_persona,
+        sexo: row.sexo,
+        estado_persona: row.estado_persona,
+        pais: row.pais,
+        departamento: row.departamento,
+        provincia: row.provincia,
+        distrito: row.distrito,
+        periodo: row.periodo,
+        fin_periodo: row.fin_periodo,
+        anio: row.anio,
+        semana: row.semana,
+        edad: row.edad,
+        grupo_edad: row.grupo_edad,
+        en_rango_edad: row.en_rango_edad,
+        id_seccion_fisica: tipo.id,
+        tipo_seccion_fisica: tipo.tipo,
+        minutos_realizados: Math.round(total * tipo.share),
+        porcentaje_participacion: tipo.share * 100,
+        periodo_cerrado: row.periodo_cerrado,
+        fecha_corte: row.fecha_corte
+      }));
+    });
   }
 
   async getFcmRows(filters: Filters): Promise<FcmRow[]> {
