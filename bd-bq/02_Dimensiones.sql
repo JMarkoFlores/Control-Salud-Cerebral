@@ -301,7 +301,7 @@ WITH unificado AS (
          m.vigente AS vigencia
   FROM `{{PROJECT_ID}}.{{STG}}.meta_semanal` AS m
 
-  UNION DISTINCT
+  UNION ALL
 
   SELECT DISTINCT
          CONCAT(
