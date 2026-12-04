@@ -90,6 +90,47 @@ gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:bi-reader@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/bigquery.jobUser" --quiet
 
+# Autoriza las vistas de `bi` sobre el dataset del Mart. Sin esto, `bi-reader`
+# puede leer la vista pero no las tablas DIM_*/FACT_* que la componen.
+# Ejecutar este script de nuevo después del primer `etl-mart` si las vistas aún
+# no existían al configurar el proyecto.
+authorize_view() {
+  local view="$1"
+  local tmp
+  tmp=$(mktemp)
+  bq show --format=prettyjson "$PROJECT_ID:$MART_DATASET" > "$tmp"
+  python3 - "$tmp" "$PROJECT_ID" "$BI_DATASET" "$view" <<'PY'
+import json
+import sys
+
+path, project, dataset, table = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+with open(path, encoding="utf-8") as handle:
+    data = json.load(handle)
+access = data.setdefault("access", [])
+entry = {"view": {"projectId": project, "datasetId": dataset, "tableId": table}}
+if not any(item.get("view") == entry["view"] for item in access):
+    access.append(entry)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2, ensure_ascii=False)
+PY
+  bq update --source "$tmp" "$PROJECT_ID:$MART_DATASET" >/dev/null
+  rm -f "$tmp"
+}
+
+for view in \
+  v_IndicadoresSemanales \
+  v_ControlesDetalle \
+  v_IndicadorFCM \
+  v_Indicadores \
+  v_ResumenIndicadores \
+  v_ActividadPorTipo; do
+  if bq show "$PROJECT_ID:$BI_DATASET.$view" >/dev/null 2>&1; then
+    authorize_view "$view"
+  else
+    echo "[infra] AVISO: $view no existe aún; vuelve a ejecutar este script después del primer etl-mart."
+  fi
+done
+
 # Trigger: ejecuta jobs y lee ETL_RUNS.
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:etl-trigger@$PROJECT_ID.iam.gserviceaccount.com" \
