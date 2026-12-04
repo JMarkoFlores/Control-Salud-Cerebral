@@ -462,5 +462,446 @@ BEGIN
 END
 GO
 
-PRINT 'Seeds de inicialización insertados exitosamente para prevencion_cognitiva_oltp.';
+PRINT 'Seed base aplicado; comienza la carga sintética para el dashboard.';
+GO
+
+-- -----------------------------------------------------------------------------
+-- 10. COHORTE SINTÉTICA PARA EL DASHBOARD BI
+-- Completa el KPI de Participantes hasta 5.890 sin borrar datos existentes.
+-- Incluye seis semanas de hábitos y dos meses de controles cardiometabólicos.
+-- Las filas usan códigos P-DEMO-* y son exclusivamente datos de demostración.
+-- -----------------------------------------------------------------------------
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+DECLARE @seed_target INT = 5890;
+DECLARE @seed_today DATE = CAST(GETDATE() AS DATE);
+DECLARE @seed_current_month DATE = DATEFROMPARTS(YEAR(@seed_today), MONTH(@seed_today), 1);
+DECLARE @seed_closed_month DATE = DATEADD(MONTH, -1, @seed_current_month);
+DECLARE @seed_target_week DATE;
+DECLARE @seed_target_week_end DATE;
+DECLARE @seed_earliest_event_date DATE;
+DECLARE @seed_base_count INT;
+DECLARE @seed_demo_count INT;
+DECLARE @seed_missing INT;
+DECLARE @seed_max_number INT;
+DECLARE @seed_final_count INT;
+
+-- Mismo periodo que usa el resumen por defecto: última semana cerrada
+-- disponible dentro del último mes cerrado.
+;WITH EligibleWeeks AS (
+    SELECT DATEADD(DAY,
+                   -(DATEDIFF(DAY, CONVERT(DATE, '19000101', 112), CAST(s.fecha_hora AS DATE)) % 7),
+                   CAST(s.fecha_hora AS DATE)) AS week_start,
+           p.fecha_nacimiento,
+           u.pais
+    FROM sesion_fisica AS s
+    JOIN persona AS p ON p.persona_id = s.persona_id
+    JOIN ubicacion AS u ON u.ubicacion_id = p.ubicacion_id
+    WHERE s.estado = 'VALIDO'
+
+    UNION ALL
+
+    SELECT DATEADD(DAY,
+                   -(DATEDIFF(DAY, CONVERT(DATE, '19000101', 112), CAST(c.fecha_hora AS DATE)) % 7),
+                   CAST(c.fecha_hora AS DATE)),
+           p.fecha_nacimiento,
+           u.pais
+    FROM contacto_social AS c
+    JOIN persona AS p ON p.persona_id = c.persona_id
+    JOIN ubicacion AS u ON u.ubicacion_id = p.ubicacion_id
+    WHERE c.estado = 'VALIDO'
+)
+SELECT @seed_target_week = MAX(w.week_start)
+FROM EligibleWeeks AS w
+CROSS APPLY (VALUES (
+    DATEDIFF(YEAR, w.fecha_nacimiento, DATEADD(DAY, 6, w.week_start))
+    - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, w.fecha_nacimiento, DATEADD(DAY, 6, w.week_start)), w.fecha_nacimiento) > DATEADD(DAY, 6, w.week_start) THEN 1 ELSE 0 END
+)) AS a(edad)
+WHERE w.week_start >= @seed_closed_month
+  AND w.week_start < @seed_current_month
+  AND DATEADD(DAY, 6, w.week_start) < @seed_today
+  AND w.pais = 'Perú'
+  AND a.edad BETWEEN 30 AND 65;
+
+IF @seed_target_week IS NULL
+    THROW 51000, 'No se encontró semana cerrada para preparar el seed del dashboard.', 1;
+
+SET @seed_target_week_end = DATEADD(DAY, 6, @seed_target_week);
+SET @seed_earliest_event_date = DATEADD(DAY, -35, @seed_target_week_end);
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    CREATE TABLE #SeedLocations (
+        location_order TINYINT NOT NULL PRIMARY KEY,
+        distrito VARCHAR(80) NOT NULL UNIQUE,
+        ubicacion_id INT NULL
+    );
+
+    INSERT INTO #SeedLocations (location_order, distrito)
+    VALUES (1, 'Trujillo'), (2, 'Víctor Larco Herrera'), (3, 'Huanchaco'),
+           (4, 'La Esperanza'), (5, 'El Porvenir'), (6, 'Moche');
+
+    INSERT INTO ubicacion (pais, departamento, provincia, ciudad, distrito)
+    SELECT 'Perú', 'La Libertad', 'Trujillo', 'Trujillo', l.distrito
+    FROM #SeedLocations AS l
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM ubicacion AS u
+        WHERE u.pais = 'Perú'
+          AND u.departamento = 'La Libertad'
+          AND u.provincia = 'Trujillo'
+          AND u.ciudad = 'Trujillo'
+          AND u.distrito = l.distrito
+    );
+
+    UPDATE l
+    SET ubicacion_id = u.ubicacion_id
+    FROM #SeedLocations AS l
+    JOIN ubicacion AS u
+      ON u.pais = 'Perú'
+     AND u.departamento = 'La Libertad'
+     AND u.provincia = 'Trujillo'
+     AND u.ciudad = 'Trujillo'
+     AND u.distrito = l.distrito;
+
+    IF EXISTS (SELECT 1 FROM #SeedLocations WHERE ubicacion_id IS NULL)
+        THROW 51001, 'No fue posible resolver todas las ubicaciones demo.', 1;
+
+    CREATE TABLE #KpiParticipants (persona_id INT NOT NULL PRIMARY KEY);
+
+    -- Conteo actual sin la cohorte sintética. Replica país, rango de edad,
+    -- semana cerrada y mes cerrado usados por el KPI del resumen.
+    ;WITH CurrentParticipants AS (
+        SELECT p.persona_id
+        FROM sesion_fisica AS s
+        JOIN persona AS p ON p.persona_id = s.persona_id
+        JOIN ubicacion AS u ON u.ubicacion_id = p.ubicacion_id
+        CROSS APPLY (VALUES (CAST(s.fecha_hora AS DATE))) AS d(event_date)
+        CROSS APPLY (VALUES (DATEADD(DAY,
+            -(DATEDIFF(DAY, CONVERT(DATE, '19000101', 112), d.event_date) % 7),
+            d.event_date))) AS w(week_start)
+        CROSS APPLY (VALUES (
+            DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end)
+            - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end), p.fecha_nacimiento) > @seed_target_week_end THEN 1 ELSE 0 END
+        )) AS a(edad)
+        WHERE s.estado = 'VALIDO'
+          AND w.week_start = @seed_target_week
+          AND u.pais = 'Perú'
+          AND a.edad BETWEEN 30 AND 65
+          AND p.codigo_interno NOT LIKE 'P-DEMO-%'
+
+        UNION
+
+        SELECT p.persona_id
+        FROM contacto_social AS c
+        JOIN persona AS p ON p.persona_id = c.persona_id
+        JOIN ubicacion AS u ON u.ubicacion_id = p.ubicacion_id
+        CROSS APPLY (VALUES (CAST(c.fecha_hora AS DATE))) AS d(event_date)
+        CROSS APPLY (VALUES (DATEADD(DAY,
+            -(DATEDIFF(DAY, CONVERT(DATE, '19000101', 112), d.event_date) % 7),
+            d.event_date))) AS w(week_start)
+        CROSS APPLY (VALUES (
+            DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end)
+            - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end), p.fecha_nacimiento) > @seed_target_week_end THEN 1 ELSE 0 END
+        )) AS a(edad)
+        WHERE c.estado = 'VALIDO'
+          AND w.week_start = @seed_target_week
+          AND u.pais = 'Perú'
+          AND a.edad BETWEEN 30 AND 65
+          AND p.codigo_interno NOT LIKE 'P-DEMO-%'
+
+        UNION
+
+        SELECT p.persona_id
+        FROM resultado_control AS r
+        JOIN persona AS p ON p.persona_id = r.persona_id
+        JOIN ubicacion AS u ON u.ubicacion_id = p.ubicacion_id
+        CROSS APPLY (VALUES (
+            DATEDIFF(YEAR, p.fecha_nacimiento, EOMONTH(@seed_closed_month))
+            - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, p.fecha_nacimiento, EOMONTH(@seed_closed_month)), p.fecha_nacimiento) > EOMONTH(@seed_closed_month) THEN 1 ELSE 0 END
+        )) AS a(edad)
+        WHERE DATEFROMPARTS(YEAR(r.fecha_medicion), MONTH(r.fecha_medicion), 1) = @seed_closed_month
+          AND u.pais = 'Perú'
+          AND a.edad BETWEEN 30 AND 65
+          AND p.codigo_interno NOT LIKE 'P-DEMO-%'
+    )
+    INSERT INTO #KpiParticipants (persona_id)
+    SELECT persona_id FROM CurrentParticipants;
+
+    SELECT @seed_base_count = COUNT(*) FROM #KpiParticipants;
+
+    SELECT @seed_demo_count = COUNT(*)
+    FROM persona AS p
+    JOIN ubicacion AS u ON u.ubicacion_id = p.ubicacion_id
+    CROSS APPLY (VALUES (
+        DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end)
+        - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end), p.fecha_nacimiento) > @seed_target_week_end THEN 1 ELSE 0 END
+    )) AS a(edad)
+    WHERE p.codigo_interno LIKE 'P-DEMO-%'
+      AND u.pais = 'Perú'
+      AND a.edad BETWEEN 30 AND 65;
+
+    SET @seed_missing = @seed_target - @seed_base_count - @seed_demo_count;
+    IF @seed_missing < 0
+    BEGIN
+        ROLLBACK TRANSACTION;
+        PRINT 'Seed BI omitido: el KPI ya supera 5.890; no se alteraron datos existentes.';
+        RETURN;
+    END
+
+    SELECT @seed_max_number = ISNULL(MAX(TRY_CONVERT(INT, SUBSTRING(codigo_interno, 8, 12))), 0)
+    FROM persona
+    WHERE codigo_interno LIKE 'P-DEMO-%';
+
+    CREATE TABLE #NewDemoPeople (
+        seed_number INT NOT NULL PRIMARY KEY,
+        codigo_interno VARCHAR(20) NOT NULL UNIQUE,
+        fecha_nacimiento DATE NOT NULL,
+        sexo CHAR(1) NOT NULL,
+        ubicacion_id INT NOT NULL,
+        activo BIT NOT NULL
+    );
+
+    CREATE TABLE #SeedDigits (digit TINYINT NOT NULL PRIMARY KEY);
+    INSERT INTO #SeedDigits (digit)
+    VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9);
+
+    ;WITH Numbers AS (
+        SELECT ROW_NUMBER() OVER (ORDER BY d0.digit, d1.digit, d2.digit, d3.digit) AS n
+        FROM #SeedDigits AS d0
+        CROSS JOIN #SeedDigits AS d1
+        CROSS JOIN #SeedDigits AS d2
+        CROSS JOIN #SeedDigits AS d3
+    )
+    INSERT INTO #NewDemoPeople (seed_number, codigo_interno, fecha_nacimiento, sexo, ubicacion_id, activo)
+    SELECT @seed_max_number + n,
+           'P-DEMO-' + RIGHT('000000000000' + CONVERT(VARCHAR(12), @seed_max_number + n), 12),
+           DATEADD(YEAR, -(30 + ((@seed_max_number + n) % 35)), @seed_earliest_event_date),
+           CASE WHEN (@seed_max_number + n) % 100 < 49 THEN 'F'
+                WHEN (@seed_max_number + n) % 100 < 98 THEN 'M' ELSE 'O' END,
+           l.ubicacion_id,
+           CASE WHEN (@seed_max_number + n) % 20 = 0 THEN 0 ELSE 1 END
+    FROM Numbers AS n
+    JOIN #SeedLocations AS l ON l.location_order = ((@seed_max_number + n - 1) % 6) + 1
+    WHERE n <= @seed_missing;
+
+    INSERT INTO persona (codigo_interno, nombres, apellidos, fecha_nacimiento, sexo, ubicacion_id, fecha_alta, activo)
+    SELECT n.codigo_interno,
+           'Demo ' + RIGHT('000000000000' + CONVERT(VARCHAR(12), n.seed_number), 12),
+           'Participante Sintético',
+           n.fecha_nacimiento,
+           n.sexo,
+           n.ubicacion_id,
+           DATEADD(DAY, -35, CAST(@seed_target_week AS DATETIME2)),
+           n.activo
+    FROM #NewDemoPeople AS n;
+
+    CREATE TABLE #SeedPopulation (
+        persona_id INT NOT NULL PRIMARY KEY,
+        seed_number INT NOT NULL
+    );
+
+    INSERT INTO #SeedPopulation (persona_id, seed_number)
+    SELECT p.persona_id, TRY_CONVERT(INT, SUBSTRING(p.codigo_interno, 8, 12))
+    FROM persona AS p
+    JOIN ubicacion AS u ON u.ubicacion_id = p.ubicacion_id
+    CROSS APPLY (VALUES (
+        DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end)
+        - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end), p.fecha_nacimiento) > @seed_target_week_end THEN 1 ELSE 0 END
+    )) AS a(edad)
+    WHERE p.codigo_interno LIKE 'P-DEMO-%'
+      AND u.pais = 'Perú'
+      AND a.edad BETWEEN 30 AND 65;
+
+    CREATE TABLE #SeedWeeks (
+        week_offset INT NOT NULL PRIMARY KEY,
+        inicio_semana DATE NOT NULL
+    );
+
+    INSERT INTO #SeedWeeks (week_offset, inicio_semana)
+    SELECT v.week_offset, DATEADD(WEEK, -v.week_offset, @seed_target_week)
+    FROM (VALUES (0), (1), (2), (3), (4), (5)) AS v(week_offset);
+
+    INSERT INTO meta_semanal (persona_id, habito, inicio_semana, valor_meta, unidad, version_meta, origen_meta, vigente)
+    SELECT p.persona_id, h.habito, w.inicio_semana, h.valor_meta, h.unidad, 1, 'ACORDADA', 1
+    FROM #SeedPopulation AS p
+    CROSS JOIN #SeedWeeks AS w
+    CROSS JOIN (VALUES ('ACTIVIDAD_FISICA', 150, 'MINUTOS'), ('CONTACTO_SOCIAL', 3, 'DIAS')) AS h(habito, valor_meta, unidad)
+    WHERE NOT EXISTS (
+        SELECT 1 FROM meta_semanal AS m
+        WHERE m.persona_id = p.persona_id AND m.habito = h.habito
+          AND m.inicio_semana = w.inicio_semana AND m.vigente = 1
+    );
+
+    INSERT INTO sesion_fisica (persona_id, fecha_hora, tipo_actividad, duracion_minutos, origen, estado)
+    SELECT p.persona_id,
+           x.fecha_hora,
+           CASE (p.seed_number + w.week_offset + e.event_number) % 8
+             WHEN 0 THEN 'Caminata parque' WHEN 1 THEN 'Caminata ciudad'
+             WHEN 2 THEN 'Ejercicio en casa' WHEN 3 THEN 'Gimnasio'
+             WHEN 4 THEN 'Fútbol' WHEN 5 THEN 'Natación' WHEN 6 THEN 'Vóley' ELSE 'Otro' END,
+           35 + ((p.seed_number * 7 + w.week_offset * 13 + e.event_number * 17) % 66),
+           'Autorreporte', 'VALIDO'
+    FROM #SeedPopulation AS p
+    CROSS JOIN #SeedWeeks AS w
+    CROSS JOIN (VALUES (1), (2), (3)) AS e(event_number)
+    CROSS APPLY (VALUES (
+        DATEADD(MINUTE, 420 + ((p.seed_number * 13 + w.week_offset * 7 + e.event_number * 11) % 480),
+            CAST(DATEADD(DAY, 1 + ((e.event_number - 1) * 2) + ((p.seed_number + w.week_offset) % 2), w.inicio_semana) AS DATETIME2))
+    )) AS x(fecha_hora)
+    WHERE e.event_number <= 1 + ((p.seed_number + w.week_offset) % 3)
+      AND NOT EXISTS (
+          SELECT 1 FROM sesion_fisica AS s
+          WHERE s.persona_id = p.persona_id AND s.fecha_hora = x.fecha_hora
+      );
+
+    INSERT INTO contacto_social (persona_id, fecha_hora, modalidad, origen, estado)
+    SELECT p.persona_id,
+           x.fecha_hora,
+           CASE (p.seed_number + w.week_offset + e.event_number) % 5
+             WHEN 0 THEN 'Llamadas' WHEN 1 THEN 'Visita familiar'
+             WHEN 2 THEN 'Conversación presencial' WHEN 3 THEN 'Videollamada' ELSE 'Otro' END,
+           'Autorreporte', 'VALIDO'
+    FROM #SeedPopulation AS p
+    CROSS JOIN #SeedWeeks AS w
+    CROSS JOIN (VALUES (1), (2), (3)) AS e(event_number)
+    CROSS APPLY (VALUES (
+        DATEADD(MINUTE, 1080 + ((p.seed_number * 11 + w.week_offset * 17 + e.event_number * 19) % 300),
+            CAST(DATEADD(DAY, 1 + ((e.event_number - 1) * 2) + ((p.seed_number + w.week_offset) % 2), w.inicio_semana) AS DATETIME2))
+    )) AS x(fecha_hora)
+    WHERE e.event_number <= 1 + ((p.seed_number + w.week_offset + 1) % 3)
+      AND NOT EXISTS (
+          SELECT 1 FROM contacto_social AS c
+          WHERE c.persona_id = p.persona_id AND c.fecha_hora = x.fecha_hora
+      );
+
+    ;WITH EventDays AS (
+        SELECT DISTINCT s.persona_id, CAST(s.fecha_hora AS DATE) AS fecha, 'ACTIVIDAD_FISICA' AS habito
+        FROM sesion_fisica AS s JOIN #SeedPopulation AS p ON p.persona_id = s.persona_id
+        JOIN #SeedWeeks AS w ON DATEADD(DAY, -(DATEDIFF(DAY, CONVERT(DATE, '19000101', 112), CAST(s.fecha_hora AS DATE)) % 7), CAST(s.fecha_hora AS DATE)) = w.inicio_semana
+        WHERE s.estado = 'VALIDO'
+        UNION
+        SELECT DISTINCT c.persona_id, CAST(c.fecha_hora AS DATE), 'CONTACTO_SOCIAL'
+        FROM contacto_social AS c JOIN #SeedPopulation AS p ON p.persona_id = c.persona_id
+        JOIN #SeedWeeks AS w ON DATEADD(DAY, -(DATEDIFF(DAY, CONVERT(DATE, '19000101', 112), CAST(c.fecha_hora AS DATE)) % 7), CAST(c.fecha_hora AS DATE)) = w.inicio_semana
+        WHERE c.estado = 'VALIDO'
+    )
+    INSERT INTO confirmacion_diaria (persona_id, fecha, habito, estado_confirmacion, fecha_confirmacion)
+    SELECT e.persona_id, e.fecha, e.habito, 'CONFIRMADO_CON_REGISTRO', DATEADD(HOUR, 21, CAST(e.fecha AS DATETIME2))
+    FROM EventDays AS e
+    WHERE NOT EXISTS (
+        SELECT 1 FROM confirmacion_diaria AS c
+        WHERE c.persona_id = e.persona_id AND c.fecha = e.fecha AND c.habito = e.habito
+    );
+
+    -- Los eventos sintéticos empiezan martes y usan días alternos; lunes queda sin actividad.
+    INSERT INTO confirmacion_diaria (persona_id, fecha, habito, estado_confirmacion, fecha_confirmacion)
+    SELECT p.persona_id, w.inicio_semana, h.habito, 'CONFIRMADO_SIN_ACTIVIDAD', DATEADD(HOUR, 21, CAST(w.inicio_semana AS DATETIME2))
+    FROM #SeedPopulation AS p
+    CROSS JOIN #SeedWeeks AS w
+    CROSS JOIN (VALUES ('ACTIVIDAD_FISICA'), ('CONTACTO_SOCIAL')) AS h(habito)
+    WHERE NOT EXISTS (
+        SELECT 1 FROM confirmacion_diaria AS c
+        WHERE c.persona_id = p.persona_id AND c.fecha = w.inicio_semana AND c.habito = h.habito
+    );
+
+    CREATE TABLE #SeedMonths (
+        month_offset INT NOT NULL PRIMARY KEY,
+        mes_periodo DATE NOT NULL
+    );
+    INSERT INTO #SeedMonths (month_offset, mes_periodo)
+    VALUES (0, @seed_closed_month), (1, @seed_current_month);
+
+    CREATE TABLE #SeedControlTypes (
+        control_order TINYINT NOT NULL PRIMARY KEY,
+        tipo_control VARCHAR(30) NOT NULL UNIQUE,
+        criterio VARCHAR(80) NOT NULL,
+        valor_meta_min NUMERIC(6,2) NULL,
+        valor_meta_max NUMERIC(6,2) NULL,
+        valor_meta_max_diast NUMERIC(6,2) NULL,
+        unidad VARCHAR(20) NOT NULL,
+        origen VARCHAR(25) NOT NULL
+    );
+    INSERT INTO #SeedControlTypes
+    VALUES (1, 'Presión arterial', '<= 120/80 mmHg', NULL, 120, 80, 'mmHg', 'Consultorio médico'),
+           (2, 'Glucosa', '70 - 100 mg/dL', 70, 100, NULL, 'mg/dL', 'Examen de laboratorio'),
+           (3, 'Colesterol LDL', '< 100 mg/dL', NULL, 100, NULL, 'mg/dL', 'Examen de laboratorio'),
+           (4, 'IMC', '18.5 - 24.9 kg/m²', 18.5, 24.9, NULL, 'kg/m²', 'Medición en casa');
+
+    INSERT INTO control_programado (persona_id, tipo_control, mes_periodo, fecha_prevista, criterio_meta_texto, valor_meta_min, valor_meta_max, valor_meta_max_diast, unidad, vigente)
+    SELECT p.persona_id, t.tipo_control, m.mes_periodo, DATEADD(DAY, 19, m.mes_periodo), t.criterio,
+           t.valor_meta_min, t.valor_meta_max, t.valor_meta_max_diast, t.unidad, 1
+    FROM #SeedPopulation AS p
+    CROSS JOIN #SeedMonths AS m
+    CROSS JOIN #SeedControlTypes AS t
+    WHERE NOT EXISTS (
+        SELECT 1 FROM control_programado AS c
+        WHERE c.persona_id = p.persona_id AND c.tipo_control = t.tipo_control AND c.mes_periodo = m.mes_periodo
+    );
+
+    INSERT INTO resultado_control (control_id, persona_id, tipo_control, fecha_medicion, valor_numerico, valor_sistolica, valor_diastolica, unidad, origen, validado, es_referencia, dentro_de_meta)
+    SELECT cp.control_id, p.persona_id, t.tipo_control,
+           CAST(CASE WHEN m.month_offset = 1 THEN @seed_today ELSE DATEADD(DAY, 14, m.mes_periodo) END AS DATETIME2),
+           v.valor_numerico, v.valor_sistolica, v.valor_diastolica, t.unidad, t.origen,
+           CASE WHEN (p.seed_number + t.control_order + m.month_offset) % 11 = 0 THEN 0 ELSE 1 END,
+           1,
+           CASE
+             WHEN t.control_order = 1 AND v.valor_sistolica <= 120 AND v.valor_diastolica <= 80 THEN 1
+             WHEN t.control_order = 2 AND v.valor_numerico BETWEEN 70 AND 100 THEN 1
+             WHEN t.control_order = 3 AND v.valor_numerico < 100 THEN 1
+             WHEN t.control_order = 4 AND v.valor_numerico BETWEEN 18.5 AND 24.9 THEN 1
+             ELSE 0
+           END
+    FROM #SeedPopulation AS p
+    CROSS JOIN #SeedMonths AS m
+    CROSS JOIN #SeedControlTypes AS t
+    JOIN control_programado AS cp
+      ON cp.persona_id = p.persona_id AND cp.tipo_control = t.tipo_control AND cp.mes_periodo = m.mes_periodo
+    CROSS APPLY (VALUES (
+        CASE t.control_order
+          WHEN 1 THEN CAST(NULL AS NUMERIC(6,2))
+          WHEN 2 THEN CAST(70 + ((p.seed_number * 17 + m.month_offset * 29) % 81) AS NUMERIC(6,2))
+          WHEN 3 THEN CAST(60 + ((p.seed_number * 13 + m.month_offset * 23) % 111) AS NUMERIC(6,2))
+          ELSE CAST(17.0 + ((p.seed_number * 11 + m.month_offset * 7) % 180) / 10.0 AS NUMERIC(6,2))
+        END,
+        CASE WHEN t.control_order = 1 THEN CAST(108 + ((p.seed_number * 7 + m.month_offset * 5) % 43) AS NUMERIC(5,1)) ELSE CAST(NULL AS NUMERIC(5,1)) END,
+        CASE WHEN t.control_order = 1 THEN CAST(65 + ((p.seed_number * 11 + m.month_offset * 7) % 36) AS NUMERIC(5,1)) ELSE CAST(NULL AS NUMERIC(5,1)) END
+    )) AS v(valor_numerico, valor_sistolica, valor_diastolica)
+    WHERE (m.month_offset = 0 OR (p.seed_number + t.control_order) % 4 <> 0)
+      AND NOT EXISTS (
+          SELECT 1 FROM resultado_control AS r
+          WHERE r.control_id = cp.control_id AND r.es_referencia = 1
+      );
+
+    INSERT INTO #KpiParticipants (persona_id)
+    SELECT DISTINCT p.persona_id
+    FROM #SeedPopulation AS p
+    JOIN persona AS pe ON pe.persona_id = p.persona_id
+    JOIN ubicacion AS u ON u.ubicacion_id = pe.ubicacion_id
+    CROSS APPLY (VALUES (
+        DATEDIFF(YEAR, pe.fecha_nacimiento, @seed_target_week_end)
+        - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, pe.fecha_nacimiento, @seed_target_week_end), pe.fecha_nacimiento) > @seed_target_week_end THEN 1 ELSE 0 END
+    )) AS a(edad)
+    WHERE u.pais = 'Perú'
+      AND a.edad BETWEEN 30 AND 65
+      AND (
+          EXISTS (SELECT 1 FROM sesion_fisica AS s WHERE s.persona_id = p.persona_id AND s.estado = 'VALIDO' AND CAST(s.fecha_hora AS DATE) >= @seed_target_week AND CAST(s.fecha_hora AS DATE) < DATEADD(DAY, 7, @seed_target_week))
+          OR EXISTS (SELECT 1 FROM contacto_social AS c WHERE c.persona_id = p.persona_id AND c.estado = 'VALIDO' AND CAST(c.fecha_hora AS DATE) >= @seed_target_week AND CAST(c.fecha_hora AS DATE) < DATEADD(DAY, 7, @seed_target_week))
+          OR EXISTS (SELECT 1 FROM resultado_control AS r WHERE r.persona_id = p.persona_id AND DATEFROMPARTS(YEAR(r.fecha_medicion), MONTH(r.fecha_medicion), 1) = @seed_closed_month)
+      );
+
+    SELECT @seed_final_count = COUNT(*) FROM #KpiParticipants;
+    IF @seed_final_count <> @seed_target
+        THROW 51004, 'La cohorte no alcanzó exactamente 5.890 participantes elegibles; se revirtió la carga.', 1;
+
+    COMMIT TRANSACTION;
+    PRINT CONCAT('Seed BI listo: ', @seed_final_count, ' participantes; añadidos ', @seed_missing,
+                 '; semana ', CONVERT(VARCHAR(10), @seed_target_week, 23), '.');
+END TRY
+BEGIN CATCH
+    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
 GO
