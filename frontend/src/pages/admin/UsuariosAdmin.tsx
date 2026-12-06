@@ -15,6 +15,8 @@ import {
   Target,
   HeartPulse,
   Activity,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 interface Ubicacion {
@@ -62,6 +64,10 @@ export const UsuariosAdmin: React.FC = () => {
   const [search, setSearch] = useState('');
   const [filtroRol, setFiltroRol] = useState('');
   const [filtroDistrito, setFiltroDistrito] = useState('');
+
+  // Paginación de la tabla (client-side)
+  const POR_PAGINA = 20;
+  const [pagina, setPagina] = useState(1);
 
   // Modales
   const [showModalCrear, setShowModalCrear] = useState(false);
@@ -159,6 +165,16 @@ export const UsuariosAdmin: React.FC = () => {
     const texto = `${u.nombres} ${u.apellidos} ${u.codigo_interno} ${u.correo_acceso || ''} ${u.distrito || ''}`.toLowerCase();
     return texto.includes(search.toLowerCase());
   });
+
+  // Ventana de filas visibles según la página vigente
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
+  const paginaActual = Math.min(pagina, totalPaginas);
+  const visibles = filtrados.slice((paginaActual - 1) * POR_PAGINA, paginaActual * POR_PAGINA);
+
+  // Volver a la primera página cuando cambian los filtros
+  useEffect(() => {
+    setPagina(1);
+  }, [search, filtroRol, filtroDistrito]);
 
   // Estadísticas 100% dinámicas
   const totalCuentas = resumen?.total_cuentas ?? usuarios.filter((u) => u.cuenta_id && u.activo && u.autorizado !== false).length;
@@ -493,7 +509,7 @@ export const UsuariosAdmin: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filtrados.map((u) => {
+                visibles.map((u) => {
                   const nombrePrincipal = `${u.nombres} ${u.apellidos}`;
                   const estadoActivo = u.activo;
 
@@ -579,6 +595,36 @@ export const UsuariosAdmin: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Paginación */}
+        {filtrados.length > POR_PAGINA && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-health-border bg-slate-50/60">
+            <span className="text-[11px] font-semibold text-slate-500">
+              Mostrando {((paginaActual - 1) * POR_PAGINA) + 1}–{Math.min(paginaActual * POR_PAGINA, filtrados.length)} de {filtrados.length} registros
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setPagina(paginaActual - 1)}
+                disabled={paginaActual <= 1}
+                title="Página anterior"
+                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-teal-50 hover:border-teal-200 hover:text-health-petroleo transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:border-slate-200 disabled:hover:text-slate-600"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700">
+                Página {paginaActual} de {totalPaginas}
+              </span>
+              <button
+                onClick={() => setPagina(paginaActual + 1)}
+                disabled={paginaActual >= totalPaginas}
+                title="Página siguiente"
+                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-teal-50 hover:border-teal-200 hover:text-health-petroleo transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:border-slate-200 disabled:hover:text-slate-600"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* MODAL CREAR USUARIO / CUENTA */}
