@@ -77,10 +77,16 @@ init_oltp() {
   run /scripts/bd-sql/00_migraciones.sql
 
   # En modo demostración el seed se ejecuta también sobre una base existente.
-  # Es idempotente: sus INSERT usan IF NOT EXISTS / NOT EXISTS.
+  # Es idempotente: sus INSERT usan IF NOT EXISTS / NOT EXISTS, y el objetivo
+  # del KPI (SEED_BI_TARGET) se pasa como variable de sqlcmd.
   if [ "${SEED_DATA:-false}" = "true" ]; then
-    echo "[db-init] SEED_DATA=true: ejecutando seed de demostración (idempotente)"
-    run /scripts/bd-sql/seed-data.sql
+    SEED_BI_TARGET="${SEED_BI_TARGET:-1049}"
+    if [[ ! "$SEED_BI_TARGET" =~ ^[0-9]+$ ]]; then
+      echo "[db-init] SEED_BI_TARGET inválido: '$SEED_BI_TARGET' (se esperaba un entero)" >&2
+      exit 1
+    fi
+    echo "[db-init] SEED_DATA=true: ejecutando seed de demostración (idempotente, objetivo $SEED_BI_TARGET)"
+    "$SQLCMD" -S sqlserver -U sa -C -b -I -v "SEED_BI_TARGET=$SEED_BI_TARGET" -i /scripts/bd-sql/seed-data.sql
   fi
 
   init_extract_login

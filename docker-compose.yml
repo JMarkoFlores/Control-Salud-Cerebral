@@ -31,6 +31,7 @@ services:
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?define MSSQL_SA_PASSWORD}
       INIT_MODE: oltp
       SEED_DATA: ${SEED_DATA:-false}
+      SEED_BI_TARGET: ${SEED_BI_TARGET:-1049}
       RESET_DB: ${RESET_DB:-false}
       ETL_DB_USER: ${ETL_DB_USER:-etl_reader}
       ETL_DB_PASSWORD: ${ETL_DB_PASSWORD:-}

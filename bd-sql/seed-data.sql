@@ -467,14 +467,17 @@ GO
 
 -- -----------------------------------------------------------------------------
 -- 10. COHORTE SINTÉTICA PARA EL DASHBOARD BI
--- Completa el KPI de Participantes hasta 5.890 sin borrar datos existentes.
+-- Completa o recorta el KPI de Participantes hasta el objetivo configurado en
+-- SEED_BI_TARGET (por defecto 1049), sin tocar datos de participantes reales.
 -- Incluye seis semanas de hábitos y dos meses de controles cardiometabólicos.
 -- Las filas usan códigos P-DEMO-* y son exclusivamente datos de demostración.
+-- Nota: SEED_BI_TARGET es una variable de sqlcmd (init.sh la pasa con -v);
+-- fuera de sqlcmd el TRY_CONVERT devuelve NULL y aplica el 1049 por defecto.
 -- -----------------------------------------------------------------------------
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
-DECLARE @seed_target INT = 5890;
+DECLARE @seed_target INT = ISNULL(TRY_CONVERT(INT, '$(SEED_BI_TARGET)'), 1049);
 DECLARE @seed_today DATE = CAST(GETDATE() AS DATE);
 DECLARE @seed_current_month DATE = DATEFROMPARTS(YEAR(@seed_today), MONTH(@seed_today), 1);
 DECLARE @seed_closed_month DATE = DATEADD(MONTH, -1, @seed_current_month);
@@ -651,10 +654,65 @@ BEGIN TRY
       AND a.edad BETWEEN 30 AND 65;
 
     SET @seed_missing = @seed_target - @seed_base_count - @seed_demo_count;
+
+    -- Recorte: si el KPI vigente supera el objetivo, elimina el excedente del
+    -- pool P-DEMO (los participantes reales jamás se borran).
+    DECLARE @seed_excess INT = @seed_base_count + @seed_demo_count - @seed_target;
+    IF @seed_excess > 0
+    BEGIN
+        CREATE TABLE #SeedPrune (persona_id INT NOT NULL PRIMARY KEY);
+        ;WITH Excedente AS (
+            SELECT p.persona_id,
+                   ROW_NUMBER() OVER (ORDER BY TRY_CONVERT(INT, SUBSTRING(p.codigo_interno, 8, 12)) DESC) AS rn
+            FROM persona AS p
+            JOIN ubicacion AS u ON u.ubicacion_id = p.ubicacion_id
+            CROSS APPLY (VALUES (
+                DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end)
+                - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end), p.fecha_nacimiento) > @seed_target_week_end THEN 1 ELSE 0 END
+            )) AS a(edad)
+            WHERE p.codigo_interno LIKE 'P-DEMO-%'
+              AND u.pais = 'Perú'
+              AND a.edad BETWEEN 30 AND 65
+        )
+        INSERT INTO #SeedPrune (persona_id)
+        SELECT persona_id FROM Excedente WHERE rn <= @seed_excess;
+
+        DELETE c FROM confirmacion_diaria AS c JOIN #SeedPrune AS t ON t.persona_id = c.persona_id;
+        DELETE s FROM sesion_fisica AS s JOIN #SeedPrune AS t ON t.persona_id = s.persona_id;
+        DELETE cs FROM contacto_social AS cs JOIN #SeedPrune AS t ON t.persona_id = cs.persona_id;
+        DELETE r FROM resultado_control AS r JOIN #SeedPrune AS t ON t.persona_id = r.persona_id;
+        DELETE cp FROM control_programado AS cp JOIN #SeedPrune AS t ON t.persona_id = cp.persona_id;
+        DELETE m FROM meta_semanal AS m JOIN #SeedPrune AS t ON t.persona_id = m.persona_id;
+        DELETE ev FROM evaluacion_salud_cerebral AS ev JOIN #SeedPrune AS t ON t.persona_id = ev.persona_id;
+        DELETE sr FROM simulacion_riesgo AS sr JOIN #SeedPrune AS t ON t.persona_id = sr.persona_id;
+        DELETE rec FROM recordatorio AS rec JOIN #SeedPrune AS t ON t.persona_id = rec.persona_id;
+        DELETE lo FROM logro_obtenido AS lo JOIN #SeedPrune AS t ON t.persona_id = lo.persona_id;
+        DELETE al FROM alerta AS al JOIN #SeedPrune AS t ON t.persona_id = al.persona_id;
+        DELETE al2 FROM alerta AS al2
+            JOIN cuenta_rol AS cr ON cr.cuenta_id = al2.destinatario_cuenta_id
+            JOIN #SeedPrune AS t ON t.persona_id = cr.persona_titular_id;
+        DELETE cr FROM cuenta_rol AS cr JOIN #SeedPrune AS t ON t.persona_id = cr.persona_titular_id;
+        DELETE p FROM persona AS p JOIN #SeedPrune AS t ON t.persona_id = p.persona_id;
+
+        SELECT @seed_demo_count = COUNT(*)
+        FROM persona AS p
+        JOIN ubicacion AS u ON u.ubicacion_id = p.ubicacion_id
+        CROSS APPLY (VALUES (
+            DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end)
+            - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, p.fecha_nacimiento, @seed_target_week_end), p.fecha_nacimiento) > @seed_target_week_end THEN 1 ELSE 0 END
+        )) AS a(edad)
+        WHERE p.codigo_interno LIKE 'P-DEMO-%'
+          AND u.pais = 'Perú'
+          AND a.edad BETWEEN 30 AND 65;
+
+        PRINT CONCAT('Seed BI: recortados ', @seed_excess, ' participantes sintéticos.');
+    END
+
+    SET @seed_missing = @seed_target - @seed_base_count - @seed_demo_count;
     IF @seed_missing < 0
     BEGIN
         ROLLBACK TRANSACTION;
-        PRINT 'Seed BI omitido: el KPI ya supera 5.890; no se alteraron datos existentes.';
+        PRINT 'Seed BI omitido: los participantes reales ya superan el objetivo; no se alteraron datos existentes.';
         RETURN;
     END
 
@@ -871,10 +929,11 @@ BEGIN TRY
 
     SELECT @seed_final_count = COUNT(*) FROM #KpiParticipants;
     IF @seed_final_count <> @seed_target
-        THROW 51004, 'La cohorte no alcanzó exactamente 5.890 participantes elegibles; se revirtió la carga.', 1;
+        THROW 51004, 'La cohorte no alcanzó el objetivo configurado; se revirtió la carga.', 1;
 
     COMMIT TRANSACTION;
-    PRINT CONCAT('Seed BI listo: ', @seed_final_count, ' participantes; añadidos ', @seed_missing,
+    PRINT CONCAT('Seed BI listo: ', @seed_final_count, ' participantes (objetivo ', @seed_target,
+                 '); añadidos ', @seed_missing,
                  '; semana ', CONVERT(VARCHAR(10), @seed_target_week, 23), '.');
 END TRY
 BEGIN CATCH
